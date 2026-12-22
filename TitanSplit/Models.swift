@@ -175,8 +175,29 @@ enum SplitTemplateID: String, CaseIterable, Codable, Identifiable, Sendable {
     }
 }
 
+enum ExperienceLevel: String, CaseIterable, Codable, Identifiable, Sendable {
+    case beginner
+    case intermediate
+    case advanced
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .beginner: "Beginner"
+        case .intermediate: "Intermediate"
+        case .advanced: "Advanced"
+        }
+    }
+}
+
 struct UserProfile: Codable, Hashable, Sendable {
     var name: String = ""
+    var email: String = ""
+    var age: Int? = nil
+    var bodyWeight: Double? = nil
+    var heightCm: Double? = nil
+    var experienceLevel: ExperienceLevel = .intermediate
     var unit: WeightUnit = .kg
     var progressiveOverloadEnabled: Bool = true
     var goal: TrainingGoal = .strength
@@ -185,6 +206,56 @@ struct UserProfile: Codable, Hashable, Sendable {
     var splitTemplate: SplitTemplateID = .titanStrength6
     var focusLifts: [String] = ["Deadlift", "Squats", "Flat Bench Press", "Barbell Row"]
     var hasCompletedOnboarding: Bool = false
+
+    init(
+        name: String = "",
+        email: String = "",
+        age: Int? = nil,
+        bodyWeight: Double? = nil,
+        heightCm: Double? = nil,
+        experienceLevel: ExperienceLevel = .intermediate,
+        unit: WeightUnit = .kg,
+        progressiveOverloadEnabled: Bool = true,
+        goal: TrainingGoal = .strength,
+        trainingDaysPerWeek: Int = 6,
+        equipment: EquipmentProfile = .fullGym,
+        splitTemplate: SplitTemplateID = .titanStrength6,
+        focusLifts: [String] = ["Deadlift", "Squats", "Flat Bench Press", "Barbell Row"],
+        hasCompletedOnboarding: Bool = false
+    ) {
+        self.name = name
+        self.email = email
+        self.age = age
+        self.bodyWeight = bodyWeight
+        self.heightCm = heightCm
+        self.experienceLevel = experienceLevel
+        self.unit = unit
+        self.progressiveOverloadEnabled = progressiveOverloadEnabled
+        self.goal = goal
+        self.trainingDaysPerWeek = trainingDaysPerWeek
+        self.equipment = equipment
+        self.splitTemplate = splitTemplate
+        self.focusLifts = focusLifts
+        self.hasCompletedOnboarding = hasCompletedOnboarding
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        name = (try? c.decodeIfPresent(String.self, forKey: .name)) ?? ""
+        email = (try? c.decodeIfPresent(String.self, forKey: .email)) ?? ""
+        age = try? c.decodeIfPresent(Int.self, forKey: .age)
+        bodyWeight = try? c.decodeIfPresent(Double.self, forKey: .bodyWeight)
+        heightCm = try? c.decodeIfPresent(Double.self, forKey: .heightCm)
+        experienceLevel = (try? c.decodeIfPresent(ExperienceLevel.self, forKey: .experienceLevel)) ?? .intermediate
+        unit = (try? c.decodeIfPresent(WeightUnit.self, forKey: .unit)) ?? .kg
+        progressiveOverloadEnabled = (try? c.decodeIfPresent(Bool.self, forKey: .progressiveOverloadEnabled)) ?? true
+        goal = (try? c.decodeIfPresent(TrainingGoal.self, forKey: .goal)) ?? .strength
+        trainingDaysPerWeek = (try? c.decodeIfPresent(Int.self, forKey: .trainingDaysPerWeek)) ?? 6
+        equipment = (try? c.decodeIfPresent(EquipmentProfile.self, forKey: .equipment)) ?? .fullGym
+        splitTemplate = (try? c.decodeIfPresent(SplitTemplateID.self, forKey: .splitTemplate)) ?? .titanStrength6
+        focusLifts = (try? c.decodeIfPresent([String].self, forKey: .focusLifts)) ?? ["Deadlift", "Squats", "Flat Bench Press", "Barbell Row"]
+        hasCompletedOnboarding = (try? c.decodeIfPresent(Bool.self, forKey: .hasCompletedOnboarding)) ?? false
+    }
 }
 
 enum DayOfWeek: Int, CaseIterable, Codable, Identifiable, Sendable {
@@ -376,6 +447,14 @@ final class WorkoutStore {
     var sessions: [WorkoutSessionLog] = []
     var records: [PersonalRecord] = []
 
+    // Auth & Cloud Sync state
+    var authSession: AuthSession? = nil
+    var isGuestMode: Bool = false
+    var syncStatus: SyncStatus = .idle
+    private var cloudSyncTask: Task<Void, Never>?
+
+    var isAuthenticatedOrGuest: Bool { authSession != nil || isGuestMode }
+
     // Rest timer state
     var restRemainingSeconds: Int = 0
     var restTotalSeconds: Int = 90
@@ -432,6 +511,148 @@ final class WorkoutStore {
 
     init() {
         load()
+        authSession = KeychainStore.load()
+        if authSession == nil && profile.hasCompletedOnboarding {
+            // Keep existing v2 local users signed in as guest rather than blocking them
+            isGuestMode = true
+        }
+        resetDraftsIfNeeded()
+    }
+
+    // MARK: - Authentication & Cross-Device Cloud Sync
+
+    func signUp(
+        email: String,
+        password: String,
+        fullName: String,
+        age: Int?,
+        bodyWeight: Double?,
+        heightCm: Double?,
+        experienceLevel: ExperienceLevel
+    ) async throws {
+        let session = try await AuthService.shared.signUp(email: email, password: password, fullName: fullName)
+        authSession = session
+        isGuestMode = false
+
+        // Fresh account state pre-filled with sign-up profile details
+        profile = UserProfile(
+            name: fullName.trimmingCharacters(in: .whitespacesAndNewlines),
+            email: session.email,
+            age: age,
+            bodyWeight: bodyWeight,
+            heightCm: heightCm,
+            experienceLevel: experienceLevel,
+            hasCompletedOnboarding: false
+        )
+        plans = SplitTemplates.plans(for: .titanStrength6, goal: .strength, equipment: .fullGym)
+        activeDrafts = [:]
+        activeNotes = [:]
+        sessions = []
+        records = []
+        restDayChecklist = []
+        resetDraftsIfNeeded()
+        save()
+        await syncToCloudNow()
+    }
+
+    func signIn(email: String, password: String) async throws {
+        let session = try await AuthService.shared.signIn(email: email, password: password)
+        await finishSignIn(session: session)
+    }
+
+    #if os(iOS)
+    func signInWithGoogle() async throws {
+        let session = try await AuthService.shared.signInWithGoogle()
+        await finishSignIn(session: session)
+    }
+    #endif
+
+    private func finishSignIn(session: AuthSession) async {
+        authSession = session
+        isGuestMode = false
+        syncStatus = .syncing
+
+        if let remoteSnapshot = await CloudSyncService.shared.pull(for: session) {
+            applySnapshot(remoteSnapshot)
+            if profile.email.isEmpty { profile.email = session.email }
+            if profile.name.isEmpty { profile.name = session.fullName }
+            syncStatus = CloudConfig.isConfigured && session.provider != .localVault ? .synced(Date()) : .localOnly
+            saveLocalOnly()
+        } else {
+            // First login on this account (e.g. brand-new Google Sign-In)
+            profile = UserProfile(
+                name: session.fullName,
+                email: session.email,
+                hasCompletedOnboarding: false
+            )
+            plans = SplitTemplates.plans(for: .titanStrength6, goal: .strength, equipment: .fullGym)
+            activeDrafts = [:]
+            sessions = []
+            records = []
+            restDayChecklist = []
+            resetDraftsIfNeeded()
+            save()
+            await syncToCloudNow()
+        }
+    }
+
+    func continueAsGuest() {
+        isGuestMode = true
+        syncStatus = .localOnly
+    }
+
+    func signOut() {
+        stopRestTimer()
+        cloudSyncTask?.cancel()
+        AuthService.shared.signOut()
+        authSession = nil
+        isGuestMode = false
+        syncStatus = .idle
+        profile = UserProfile()
+        plans = SplitTemplates.plans(for: .titanStrength6, goal: .strength, equipment: .fullGym)
+        activeDrafts = [:]
+        activeNotes = [:]
+        sessions = []
+        records = []
+        restDayChecklist = []
+        resetDraftsIfNeeded()
+        saveLocalOnly()
+    }
+
+    func syncToCloudNow() async {
+        guard let session = authSession else {
+            syncStatus = .localOnly
+            return
+        }
+        syncStatus = .syncing
+        let snapshot = UserDataSnapshot(
+            schemaVersion: 3,
+            profile: profile,
+            plans: plans,
+            activeDrafts: activeDrafts,
+            sessions: sessions,
+            records: records,
+            restDayChecklist: Array(restDayChecklist),
+            updatedAt: Date()
+        )
+        do {
+            syncStatus = try await CloudSyncService.shared.push(snapshot: snapshot, session: session)
+        } catch {
+            syncStatus = .error(error.localizedDescription)
+        }
+    }
+
+    private func applySnapshot(_ snapshot: UserDataSnapshot) {
+        if let savedProfile = snapshot.profile {
+            profile = savedProfile
+        }
+        if let savedPlans = snapshot.plans, !savedPlans.isEmpty {
+            plans = savedPlans
+        }
+        activeDrafts = snapshot.activeDrafts ?? [:]
+        sessions = snapshot.sessions
+        records = snapshot.records
+        restDayChecklist = Set(snapshot.restDayChecklist)
         resetDraftsIfNeeded()
     }
 
@@ -450,6 +671,11 @@ final class WorkoutStore {
     ) {
         var newProfile = UserProfile(
             name: name.trimmingCharacters(in: .whitespacesAndNewlines),
+            email: profile.email,
+            age: profile.age,
+            bodyWeight: profile.bodyWeight,
+            heightCm: profile.heightCm,
+            experienceLevel: profile.experienceLevel,
             unit: unit,
             progressiveOverloadEnabled: progressiveOverload,
             goal: goal,
@@ -1027,7 +1253,7 @@ final class WorkoutStore {
         restDayChecklist = Set(state.restDayChecklist)
     }
 
-    private func save() {
+    private func saveLocalOnly() {
         let state = PersistedState(
             schemaVersion: 2,
             profile: profile,
@@ -1039,6 +1265,17 @@ final class WorkoutStore {
         )
         if let data = try? JSONEncoder().encode(state) {
             try? data.write(to: storageURL, options: .atomic)
+        }
+    }
+
+    private func save() {
+        saveLocalOnly()
+        guard authSession != nil else { return }
+        cloudSyncTask?.cancel()
+        cloudSyncTask = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(700))
+            guard !Task.isCancelled else { return }
+            await self?.syncToCloudNow()
         }
     }
 }

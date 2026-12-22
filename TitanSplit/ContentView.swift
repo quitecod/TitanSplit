@@ -6,7 +6,9 @@ struct ContentView: View {
 
     var body: some View {
         Group {
-            if !store.profile.hasCompletedOnboarding {
+            if !store.isAuthenticatedOrGuest {
+                AuthView()
+            } else if !store.profile.hasCompletedOnboarding {
                 OnboardingView()
             } else {
                 TabView(selection: $selectedTab) {
@@ -33,11 +35,12 @@ struct ContentView: View {
                 .tint(.orange)
             }
         }
+        .animation(.easeInOut(duration: 0.25), value: store.isAuthenticatedOrGuest)
         .animation(.easeInOut(duration: 0.25), value: store.profile.hasCompletedOnboarding)
     }
 }
 
 #Preview {
     ContentView()
-        .environment(WorkoutStore())
+        .environment(WorkoutStore.shared)
 }
