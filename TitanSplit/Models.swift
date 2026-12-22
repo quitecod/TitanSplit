@@ -364,6 +364,8 @@ extension Color {
 @MainActor
 @Observable
 final class WorkoutStore {
+    static let shared = WorkoutStore()
+
     var profile: UserProfile = UserProfile()
     var plans: [WorkoutDayPlan] = SplitTemplates.plans(for: .titanStrength6, goal: .strength, equipment: .fullGym)
     var selectedDay: DayOfWeek = .today
@@ -383,11 +385,12 @@ final class WorkoutStore {
 
     var unit: WeightUnit { profile.unit }
 
-    // Schema-safe local persistence (backward-compatible with v1 JSON)
+    // Schema-safe local persistence (backward-compatible with v1/v2 JSON)
     private struct PersistedState: Codable {
         var schemaVersion: Int = 2
         var profile: UserProfile?
         var plans: [WorkoutDayPlan]?
+        var activeDrafts: [DayOfWeek: [UUID: [SetDraft]]]?
         var sessions: [WorkoutSessionLog]
         var records: [PersonalRecord]
         var restDayChecklist: [String]
@@ -396,6 +399,7 @@ final class WorkoutStore {
             schemaVersion: Int = 2,
             profile: UserProfile?,
             plans: [WorkoutDayPlan]?,
+            activeDrafts: [DayOfWeek: [UUID: [SetDraft]]]? = nil,
             sessions: [WorkoutSessionLog],
             records: [PersonalRecord],
             restDayChecklist: [String]
@@ -403,6 +407,7 @@ final class WorkoutStore {
             self.schemaVersion = schemaVersion
             self.profile = profile
             self.plans = plans
+            self.activeDrafts = activeDrafts
             self.sessions = sessions
             self.records = records
             self.restDayChecklist = restDayChecklist
@@ -413,6 +418,7 @@ final class WorkoutStore {
             schemaVersion = (try? c.decodeIfPresent(Int.self, forKey: .schemaVersion)) ?? 1
             profile = try? c.decodeIfPresent(UserProfile.self, forKey: .profile)
             plans = try? c.decodeIfPresent([WorkoutDayPlan].self, forKey: .plans)
+            activeDrafts = try? c.decodeIfPresent([DayOfWeek: [UUID: [SetDraft]]].self, forKey: .activeDrafts)
             sessions = (try? c.decodeIfPresent([WorkoutSessionLog].self, forKey: .sessions)) ?? []
             records = (try? c.decodeIfPresent([PersonalRecord].self, forKey: .records)) ?? []
             restDayChecklist = (try? c.decodeIfPresent([String].self, forKey: .restDayChecklist)) ?? []
@@ -666,10 +672,64 @@ final class WorkoutStore {
         var dayMap = activeDrafts[day] ?? [:]
         dayMap[exercise.id] = current
         activeDrafts[day] = dayMap
+        save()
 
         if !wasCompleted && current[setIndex].isCompleted {
             startRestTimer(seconds: exercise.defaultRestSeconds, forDay: day, afterExercise: exercise)
         }
+    }
+
+    // MARK: - Voice / Siri AI Set Logging
+
+    func activeExercise(for day: DayOfWeek = .today) -> (exercise: ExercisePlan, nextSetNumber: Int)? {
+        let dayPlan = plan(for: day)
+        guard !dayPlan.exercises.isEmpty else { return nil }
+        for ex in dayPlan.exercises {
+            let exSets = sets(for: day, exercise: ex)
+            if let nextIdx = exSets.firstIndex(where: { !$0.isCompleted }) {
+                return (ex, nextIdx + 1)
+            }
+        }
+        let first = dayPlan.exercises[0]
+        let count = sets(for: day, exercise: first).count
+        return (first, count + 1)
+    }
+
+    func matchExercise(named query: String, on day: DayOfWeek = .today) -> ExercisePlan? {
+        let exercises = plan(for: day).exercises
+        guard let matchedName = VoiceSetParser.matchExerciseName(in: query, candidates: exercises.map(\.name)) else {
+            return nil
+        }
+        return exercises.first(where: { $0.name == matchedName })
+    }
+
+    @discardableResult
+    func logSetFromVoice(
+        weight: Double,
+        reps: Int,
+        exercise: ExercisePlan,
+        on day: DayOfWeek = .today
+    ) -> (setNumber: Int, nextSet: NextSetPreview?) {
+        var current = sets(for: day, exercise: exercise)
+        let loggedSetNumber: Int
+        if let nextIdx = current.firstIndex(where: { !$0.isCompleted }) {
+            current[nextIdx].weightKg = weight
+            current[nextIdx].reps = max(1, reps)
+            current[nextIdx].isCompleted = true
+            loggedSetNumber = nextIdx + 1
+        } else {
+            current.append(SetDraft(weightKg: weight, reps: max(1, reps), isCompleted: true))
+            loggedSetNumber = current.count
+        }
+
+        var dayMap = activeDrafts[day] ?? [:]
+        dayMap[exercise.id] = current
+        activeDrafts[day] = dayMap
+        selectedDay = day
+        save()
+
+        startRestTimer(seconds: exercise.defaultRestSeconds, forDay: day, afterExercise: exercise)
+        return (loggedSetNumber, activeNextSetPreview)
     }
 
     func addSet(day: DayOfWeek, exercise: ExercisePlan) {
@@ -959,6 +1019,9 @@ final class WorkoutStore {
         if let savedPlans = state.plans, !savedPlans.isEmpty {
             plans = savedPlans
         }
+        if let savedDrafts = state.activeDrafts {
+            activeDrafts = savedDrafts
+        }
         sessions = state.sessions
         records = state.records
         restDayChecklist = Set(state.restDayChecklist)
@@ -969,6 +1032,7 @@ final class WorkoutStore {
             schemaVersion: 2,
             profile: profile,
             plans: plans,
+            activeDrafts: activeDrafts,
             sessions: sessions,
             records: records,
             restDayChecklist: Array(restDayChecklist)

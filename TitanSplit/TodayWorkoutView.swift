@@ -5,6 +5,7 @@ struct TodayWorkoutView: View {
     @State private var showSavedBanner = false
     @State private var lastSavedMessage = ""
     @State private var plateSheetExercise: ExercisePlan?
+    @State private var showVoiceLogSheet = false
 
     private var currentPlan: WorkoutDayPlan {
         store.plan(for: store.selectedDay)
@@ -62,10 +63,25 @@ struct TodayWorkoutView: View {
                 }
             }
             .navigationTitle(navTitle)
+            .toolbar {
+                if !currentPlan.isRestDay {
+                    ToolbarItem(placement: .primaryAction) {
+                        Button {
+                            showVoiceLogSheet = true
+                        } label: {
+                            Label("Voice Log", systemImage: "waveform.and.mic")
+                        }
+                        .tint(.orange)
+                    }
+                }
+            }
             .alert("Workout Saved", isPresented: $showSavedBanner) {
                 Button("OK", role: .cancel) {}
             } message: {
                 Text(lastSavedMessage)
+            }
+            .sheet(isPresented: $showVoiceLogSheet) {
+                VoiceLogSheet(day: store.selectedDay)
             }
             .sheet(item: $plateSheetExercise) { ex in
                 let sets = store.sets(for: store.selectedDay, exercise: ex)
