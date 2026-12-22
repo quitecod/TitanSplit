@@ -378,6 +378,7 @@ final class WorkoutStore {
     var restRemainingSeconds: Int = 0
     var restTotalSeconds: Int = 90
     var isRestTimerRunning: Bool = false
+    var activeNextSetPreview: NextSetPreview? = nil
     private var timerTask: Task<Void, Never>?
 
     var unit: WeightUnit { profile.unit }
@@ -622,6 +623,13 @@ final class WorkoutStore {
         return (result, max(0, perSide * 2.0))
     }
 
+    static func formatPlatesSummary(for weight: Double, unit: WeightUnit) -> String {
+        let breakdown = platesPerSide(targetWeight: weight, unit: unit)
+        guard !breakdown.plates.isEmpty else { return "" }
+        let parts = breakdown.plates.map { "\($0.countPerSide)×\($0.plateWeight.cleanWeight)" }
+        return parts.joined(separator: " + ") + "/side"
+    }
+
     static func prRampSets(targetPR: Double, unit: WeightUnit) -> [RampStep] {
         let bar = unit.barbellWeight
         let step = unit.stepIncrement
@@ -660,7 +668,7 @@ final class WorkoutStore {
         activeDrafts[day] = dayMap
 
         if !wasCompleted && current[setIndex].isCompleted {
-            startRestTimer(seconds: exercise.defaultRestSeconds)
+            startRestTimer(seconds: exercise.defaultRestSeconds, forDay: day, afterExercise: exercise)
         }
     }
 
@@ -788,13 +796,59 @@ final class WorkoutStore {
         save()
     }
 
-    // MARK: - Rest Timer
+    // MARK: - Rest Timer & Live Activity
 
-    func startRestTimer(seconds: Int) {
+    func nextUncompletedSet(day: DayOfWeek, preferredExercise: ExercisePlan? = nil) -> NextSetPreview? {
+        let dayPlan = plan(for: day)
+        var orderedExercises: [ExercisePlan] = []
+
+        if let preferred = preferredExercise,
+           let idx = dayPlan.exercises.firstIndex(where: { $0.id == preferred.id }) {
+            orderedExercises.append(contentsOf: dayPlan.exercises[idx...])
+            if idx > 0 {
+                orderedExercises.append(contentsOf: dayPlan.exercises[..<idx])
+            }
+        } else {
+            orderedExercises = dayPlan.exercises
+        }
+
+        for ex in orderedExercises {
+            let exSets = sets(for: day, exercise: ex)
+            if let nextIdx = exSets.firstIndex(where: { !$0.isCompleted }) {
+                let nextSet = exSets[nextIdx]
+                return NextSetPreview(
+                    exerciseName: ex.name,
+                    setNumber: nextIdx + 1,
+                    weightText: "\(nextSet.weightKg.cleanWeight) \(unit.label)",
+                    reps: nextSet.reps,
+                    platesSummary: Self.formatPlatesSummary(for: nextSet.weightKg, unit: unit)
+                )
+            }
+        }
+        return nil
+    }
+
+    func startRestTimer(
+        seconds: Int,
+        forDay day: DayOfWeek? = nil,
+        afterExercise: ExercisePlan? = nil,
+        keepExistingPreview: Bool = false
+    ) {
         timerTask?.cancel()
-        restTotalSeconds = seconds
-        restRemainingSeconds = seconds
+        let targetDay = day ?? selectedDay
+        restTotalSeconds = max(1, seconds)
+        restRemainingSeconds = max(1, seconds)
         isRestTimerRunning = true
+
+        if !keepExistingPreview || activeNextSetPreview == nil {
+            activeNextSetPreview = nextUncompletedSet(day: targetDay, preferredExercise: afterExercise)
+        }
+
+        LiveActivityManager.shared.startOrUpdate(
+            workoutTitle: plan(for: targetDay).muscleGroup,
+            seconds: restRemainingSeconds,
+            nextSet: activeNextSetPreview
+        )
 
         timerTask = Task { [weak self] in
             while let self, !Task.isCancelled, self.restRemainingSeconds > 0 {
@@ -804,6 +858,8 @@ final class WorkoutStore {
             }
             if let self, self.restRemainingSeconds == 0 {
                 self.isRestTimerRunning = false
+                self.activeNextSetPreview = nil
+                LiveActivityManager.shared.end()
             }
         }
     }
@@ -813,6 +869,8 @@ final class WorkoutStore {
         timerTask = nil
         isRestTimerRunning = false
         restRemainingSeconds = 0
+        activeNextSetPreview = nil
+        LiveActivityManager.shared.end()
     }
 
     // MARK: - Derived Stats

@@ -9,6 +9,7 @@ A lightweight, open-source SwiftUI iOS workout tracker built for lifters chasing
 ## Features
 - **5-Step Generic Onboarding**: Set your name, `kg`/`lb` unit preference, **Auto Progressive Overload**, training goal, weekly frequency (`3–6` days), equipment access, starting split template, and pinned focus lifts in under a minute.
 - **Auto Progressive Overload**: When enabled, completing all prescribed sets on an exercise automatically bumps next week's top set target by `+2.5 kg` (or `+5 lb`).
+- **Lock Screen & Dynamic Island Live Activity (with Next-Set Plates)**: Automatically starts an ActivityKit Live Activity when you complete a set, showing live rest countdown, next set weight/reps, and exact plates per side (e.g., `1:15 · Next: 140 kg (3×20/side)`) without unlocking your iPhone.
 - **5-Second Readiness Mode**: Switch today's session between **Fresh (PR Mode: +1 step)**, **Normal (Prescribed)**, and **Fatigued (Smart Back-Off: -10%)** right before you lift.
 - **Barbell Plate Calculator & PR Ramp Blueprint**: Visual color-coded plate breakdown per side (`20/15/10/5/2.5/1.25 kg` or `45/35/25/10/5/2.5 lb`) plus an auto-generated 5-set warm-up & PR ramp ladder you can load directly into Today's sets.
 - **Editable Split Builder & 5 Built-In Templates**: Choose from **3-Day Full Body**, **4-Day Upper / Lower**, **5-Day PPL + Upper/Lower**, **6-Day Push / Pull / Legs**, or **6-Day TitanSplit Strength**, and add/remove exercises on any day.
@@ -29,6 +30,7 @@ A lightweight, open-source SwiftUI iOS workout tracker built for lifters chasing
 ## Setup
 1. Clone this repository and open `TitanSplit.xcodeproj` in Xcode.
 2. Select an iOS Simulator (or your Personal Team in **Signing & Capabilities** for a physical iPhone) and press `⌘R`.
+3. **Enable Lock Screen & Dynamic Island Live Activity**: In Xcode, choose **File → New → Target → Widget Extension**, name it `TitanSplitWidgets` (check **Include Live Activity**), replace its generated Swift files with the files in `TitanSplitWidgets/`, and check **TitanSplitWidgets** in Target Membership for `TitanSplit/RestTimerAttributes.swift`.
 
 ## Contributing
 PRs, feature suggestions, and forks are welcome! Open an issue or fork the repo to customize TitanSplit for your own training.
