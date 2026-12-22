@@ -1,31 +1,39 @@
 import SwiftUI
 
 struct ContentView: View {
+    @Environment(WorkoutStore.self) private var store
     @State private var selectedTab: Int = 0
 
     var body: some View {
-        TabView(selection: $selectedTab) {
-            TodayWorkoutView()
-                .tabItem {
-                    Label("Today", systemImage: "figure.strengthtraining.traditional")
-                }
-                .tag(0)
+        Group {
+            if !store.profile.hasCompletedOnboarding {
+                OnboardingView()
+            } else {
+                TabView(selection: $selectedTab) {
+                    TodayWorkoutView()
+                        .tabItem {
+                            Label("Today", systemImage: "figure.strengthtraining.traditional")
+                        }
+                        .tag(0)
 
-            SplitOverviewView { _ in
-                selectedTab = 0
-            }
-            .tabItem {
-                Label("Split", systemImage: "calendar")
-            }
-            .tag(1)
+                    SplitOverviewView { _ in
+                        selectedTab = 0
+                    }
+                    .tabItem {
+                        Label("Split", systemImage: "calendar")
+                    }
+                    .tag(1)
 
-            ProgressTrackerView()
-                .tabItem {
-                    Label("Progress", systemImage: "chart.line.uptrend.xyaxis")
+                    ProgressTrackerView()
+                        .tabItem {
+                            Label("Progress", systemImage: "chart.line.uptrend.xyaxis")
+                        }
+                        .tag(2)
                 }
-                .tag(2)
+                .tint(.orange)
+            }
         }
-        .tint(.orange)
+        .animation(.easeInOut(duration: 0.25), value: store.profile.hasCompletedOnboarding)
     }
 }
 

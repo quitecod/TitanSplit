@@ -3,7 +3,15 @@ import SwiftUI
 
 struct ProgressTrackerView: View {
     @Environment(WorkoutStore.self) private var store
-    @State private var selectedLift = "Deadlift"
+    @State private var selectedLift: String = ""
+    @State private var showSettings = false
+
+    private var activeLift: String {
+        if !selectedLift.isEmpty && store.trackedLiftNames.contains(selectedLift) {
+            return selectedLift
+        }
+        return store.trackedLiftNames.first ?? "Deadlift"
+    }
 
     var body: some View {
         NavigationStack {
@@ -21,28 +29,45 @@ struct ProgressTrackerView: View {
             .background(Color.primary.opacity(0.03))
             .navigationTitle("Progress")
             .toolbar {
-                if !store.sessions.isEmpty {
-                    ToolbarItem(placement: .automatic) {
-                        Button("Clear History", systemImage: "trash", role: .destructive) {
-                            store.clearAllHistory()
+                ToolbarItem(placement: .automatic) {
+                    HStack(spacing: 12) {
+                        Button {
+                            showSettings = true
+                        } label: {
+                            Image(systemName: "gearshape")
+                        }
+
+                        if !store.sessions.isEmpty {
+                            Button("Clear History", systemImage: "trash", role: .destructive) {
+                                store.clearAllHistory()
+                            }
                         }
                     }
+                }
+            }
+            .sheet(isPresented: $showSettings) {
+                SettingsSheet()
+            }
+            .onAppear {
+                if selectedLift.isEmpty {
+                    selectedLift = store.trackedLiftNames.first ?? ""
                 }
             }
         }
     }
 
     private var kpiRow: some View {
-        HStack(spacing: 12) {
+        let targetDays = max(1, store.plans.filter { !$0.isRestDay && !$0.exercises.isEmpty }.count)
+        return HStack(spacing: 12) {
             MetricCard(
                 title: "7-Day Volume",
-                value: "\(store.weeklyVolumeKg.cleanWeight) kg",
+                value: "\(store.weeklyVolumeKg.cleanWeight) \(store.unit.label)",
                 icon: "scalemass.fill",
                 color: .orange
             )
             MetricCard(
                 title: "Workouts (7d)",
-                value: "\(store.weeklySessionsCount) / 6",
+                value: "\(store.weeklySessionsCount) / \(targetDays)",
                 icon: "flame.fill",
                 color: .pink
             )
@@ -54,44 +79,56 @@ struct ProgressTrackerView: View {
             Text("Personal Records")
                 .font(.headline)
 
-            LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 10) {
-                ForEach(store.records.sorted(by: { $0.weightKg > $1.weightKg }).prefix(6)) { record in
-                    VStack(alignment: .leading, spacing: 4) {
-                        HStack {
-                            Image(systemName: "trophy.fill")
-                                .font(.caption)
-                                .foregroundStyle(.orange)
-                            Spacer()
-                            Text("e1RM \(record.estimated1RM.cleanWeight)")
-                                .font(.caption2.monospacedDigit())
-                                .foregroundStyle(.secondary)
-                        }
-                        Text(record.exerciseName)
-                            .font(.caption.bold())
-                            .lineLimit(1)
-                        Text("\(record.weightKg.cleanWeight) kg × \(record.reps)")
-                            .font(.subheadline.monospacedDigit().bold())
-                            .foregroundStyle(.primary)
-                    }
-                    .padding(12)
+            if store.records.isEmpty {
+                Text("Log your first session to start populating your PR Wall.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .padding(14)
+                    .frame(maxWidth: .infinity, alignment: .leading)
                     .background(.background, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 14, style: .continuous)
-                            .stroke(Color.secondary.opacity(0.12), lineWidth: 1)
-                    )
+            } else {
+                LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 10) {
+                    ForEach(store.records.sorted(by: { $0.weightKg > $1.weightKg }).prefix(6)) { record in
+                        VStack(alignment: .leading, spacing: 4) {
+                            HStack {
+                                Image(systemName: "trophy.fill")
+                                    .font(.caption)
+                                    .foregroundStyle(.orange)
+                                Spacer()
+                                Text("e1RM \(record.estimated1RM.cleanWeight)")
+                                    .font(.caption2.monospacedDigit())
+                                    .foregroundStyle(.secondary)
+                            }
+                            Text(record.exerciseName)
+                                .font(.caption.bold())
+                                .lineLimit(1)
+                            Text("\(record.weightKg.cleanWeight) \(store.unit.label) × \(record.reps)")
+                                .font(.subheadline.monospacedDigit().bold())
+                                .foregroundStyle(.primary)
+                        }
+                        .padding(12)
+                        .background(.background, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                                .stroke(Color.secondary.opacity(0.12), lineWidth: 1)
+                        )
+                    }
                 }
             }
         }
     }
 
     private var liftChartSection: some View {
-        let points = store.historyPoints(for: selectedLift)
+        let points = store.historyPoints(for: activeLift)
         return VStack(alignment: .leading, spacing: 10) {
             HStack {
                 Text("Lift Progression")
                     .font(.headline)
                 Spacer()
-                Picker("Lift", selection: $selectedLift) {
+                Picker("Lift", selection: Binding(
+                    get: { activeLift },
+                    set: { selectedLift = $0 }
+                )) {
                     ForEach(store.trackedLiftNames, id: \.self) { name in
                         Text(name).tag(name)
                     }
@@ -104,7 +141,7 @@ struct ProgressTrackerView: View {
                     Image(systemName: "chart.line.uptrend.xyaxis")
                         .font(.title2)
                         .foregroundStyle(.secondary)
-                    Text("Log \(selectedLift) sessions to plot your top weight & estimated 1RM.")
+                    Text("Log \(activeLift) sessions to plot your top weight & estimated 1RM.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                         .multilineTextAlignment(.center)
@@ -117,7 +154,7 @@ struct ProgressTrackerView: View {
                     ForEach(Array(points.enumerated()), id: \.offset) { _, point in
                         AreaMark(
                             x: .value("Date", point.date),
-                            y: .value("Top Weight (kg)", point.topWeight)
+                            y: .value("Top Weight", point.topWeight)
                         )
                         .foregroundStyle(
                             LinearGradient(
@@ -130,7 +167,7 @@ struct ProgressTrackerView: View {
 
                         LineMark(
                             x: .value("Date", point.date),
-                            y: .value("Top Weight (kg)", point.topWeight)
+                            y: .value("Top Weight", point.topWeight)
                         )
                         .foregroundStyle(.orange)
                         .lineStyle(StrokeStyle(lineWidth: 2.5))
@@ -138,7 +175,7 @@ struct ProgressTrackerView: View {
 
                         PointMark(
                             x: .value("Date", point.date),
-                            y: .value("Top Weight (kg)", point.topWeight)
+                            y: .value("Top Weight", point.topWeight)
                         )
                         .foregroundStyle(.orange)
                         .annotation(position: .top, spacing: 4) {
@@ -149,7 +186,7 @@ struct ProgressTrackerView: View {
                     }
                 }
                 .chartYScale(domain: .automatic(includesZero: false))
-                .chartYAxisLabel("kg")
+                .chartYAxisLabel(store.unit.label)
                 .frame(height: 190)
                 .padding(14)
                 .background(.background, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
@@ -175,7 +212,7 @@ struct ProgressTrackerView: View {
                     ForEach(Array(weeks.enumerated()), id: \.offset) { _, item in
                         BarMark(
                             x: .value("Week", item.weekStart, unit: .weekOfYear),
-                            y: .value("Volume (kg)", item.volumeKg)
+                            y: .value("Volume", item.volumeKg)
                         )
                         .foregroundStyle(
                             LinearGradient(
@@ -187,7 +224,7 @@ struct ProgressTrackerView: View {
                         .cornerRadius(6)
                     }
                 }
-                .chartYAxisLabel("kg")
+                .chartYAxisLabel(store.unit.label)
                 .frame(height: 160)
                 .padding(14)
                 .background(.background, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
@@ -197,26 +234,24 @@ struct ProgressTrackerView: View {
 
     private var coachingInsightsSection: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("Split Optimization Ideas")
+            Text("Training Intelligence")
                 .font(.headline)
 
             InsightRow(
-                icon: "exclamationmark.triangle.fill",
-                color: .orange,
-                title: "Sun Deadlift → Mon Squat Recovery",
-                detail: "Back-to-back axial loading can limit squat depth and lower-back recovery. Consider swapping Tue Back or moving Rest to Mon."
-            )
-            InsightRow(
                 icon: "arrow.up.right.circle.fill",
-                color: .blue,
-                title: "Track Reps + RPE Alongside kg",
-                detail: "Progressive overload works best when you hit the top of your rep range (e.g., 3×8 at 80 kg) before bumping by 2.5 kg."
+                color: .orange,
+                title: store.profile.progressiveOverloadEnabled
+                    ? "Auto Progressive Overload is ON"
+                    : "Auto Progressive Overload is OFF",
+                detail: store.profile.progressiveOverloadEnabled
+                    ? "Finishing all sets on a lift automatically bumps next week's top set by +\(store.unit.stepIncrement.cleanWeight) \(store.unit.label)."
+                    : "Enable Auto Progressive Overload in Settings to automatically bump weights when you complete all sets."
             )
             InsightRow(
-                icon: "figure.walk",
-                color: .green,
-                title: "Warm-up vs Working Sets on Deadlift",
-                detail: "60/80/100 kg are tagged as warm-ups so your session volume reflects true working sets (120–180 kg)."
+                icon: "bolt.heart.fill",
+                color: .blue,
+                title: "Readiness-Adjusted Sessions",
+                detail: "Use the Fresh / Normal / Fatigued bar in the Today tab to switch between PR Mode and -10% Back-Off weights."
             )
         }
     }
@@ -245,7 +280,7 @@ struct ProgressTrackerView: View {
                         }
                         Spacer()
                         VStack(alignment: .trailing, spacing: 2) {
-                            Text("\(session.totalVolumeKg.cleanWeight) kg")
+                            Text("\(session.totalVolumeKg.cleanWeight) \(store.unit.label)")
                                 .font(.subheadline.monospacedDigit().bold())
                             Text("\(session.completedSetCount) sets")
                                 .font(.caption)
@@ -254,6 +289,62 @@ struct ProgressTrackerView: View {
                     }
                     .padding(12)
                     .background(.background, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                }
+            }
+        }
+    }
+}
+
+private struct SettingsSheet: View {
+    @Environment(WorkoutStore.self) private var store
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section("Profile") {
+                    TextField("First Name", text: Binding(
+                        get: { store.profile.name },
+                        set: { val in store.updateProfile { $0.name = val } }
+                    ))
+
+                    Picker("Weight Unit", selection: Binding(
+                        get: { store.profile.unit },
+                        set: { val in store.updateProfile { $0.unit = val } }
+                    )) {
+                        Text("Kilograms (kg)").tag(WeightUnit.kg)
+                        Text("Pounds (lb)").tag(WeightUnit.lb)
+                    }
+
+                    Picker("Training Goal", selection: Binding(
+                        get: { store.profile.goal },
+                        set: { val in store.updateProfile { $0.goal = val } }
+                    )) {
+                        ForEach(TrainingGoal.allCases) { goal in
+                            Text(goal.title).tag(goal)
+                        }
+                    }
+                }
+
+                Section("Progression") {
+                    Toggle("Auto Progressive Overload", isOn: Binding(
+                        get: { store.profile.progressiveOverloadEnabled },
+                        set: { val in store.updateProfile { $0.progressiveOverloadEnabled = val } }
+                    ))
+                    .tint(.orange)
+                }
+
+                Section {
+                    Button("Re-run Onboarding Wizard") {
+                        dismiss()
+                        store.resetOnboarding()
+                    }
+                }
+            }
+            .navigationTitle("Settings")
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Done") { dismiss() }
                 }
             }
         }
@@ -315,6 +406,3 @@ private struct InsightRow: View {
         )
     }
 }
-
-
-

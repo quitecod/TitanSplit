@@ -2,6 +2,191 @@ import Foundation
 import Observation
 import SwiftUI
 
+// MARK: - Core Enums
+
+enum WeightUnit: String, CaseIterable, Codable, Identifiable, Sendable {
+    case kg
+    case lb
+
+    var id: String { rawValue }
+    var label: String { rawValue }
+    var stepIncrement: Double { self == .kg ? 2.5 : 5.0 }
+    var barbellWeight: Double { self == .kg ? 20.0 : 45.0 }
+
+    var availablePlates: [Double] {
+        self == .kg ? [20, 15, 10, 5, 2.5, 1.25] : [45, 35, 25, 10, 5, 2.5]
+    }
+}
+
+enum TrainingGoal: String, CaseIterable, Codable, Identifiable, Sendable {
+    case strength
+    case hypertrophy
+    case recomp
+    case general
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .strength: "Strength & PRs"
+        case .hypertrophy: "Muscle Growth"
+        case .recomp: "Fat Loss / Recomp"
+        case .general: "General Fitness"
+        }
+    }
+
+    var subtitle: String {
+        switch self {
+        case .strength: "Heavy compounds, lower reps, longer rest"
+        case .hypertrophy: "8–12 rep range, steady weekly volume"
+        case .recomp: "High-density sets, steady progression"
+        case .general: "Balanced full-body & sustainable pace"
+        }
+    }
+
+    var systemImage: String {
+        switch self {
+        case .strength: "trophy.fill"
+        case .hypertrophy: "figure.strengthtraining.traditional"
+        case .recomp: "flame.fill"
+        case .general: "heart.fill"
+        }
+    }
+
+    var defaultReps: Int {
+        switch self {
+        case .strength: 5
+        case .hypertrophy: 10
+        case .recomp: 12
+        case .general: 10
+        }
+    }
+
+    var defaultRestSeconds: Int {
+        switch self {
+        case .strength: 150
+        case .hypertrophy: 90
+        case .recomp: 75
+        case .general: 90
+        }
+    }
+}
+
+enum EquipmentProfile: String, CaseIterable, Codable, Identifiable, Sendable {
+    case fullGym
+    case barbellHome
+    case dumbbellsOnly
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .fullGym: "Full Commercial Gym"
+        case .barbellHome: "Barbell & Rack"
+        case .dumbbellsOnly: "Dumbbells Only"
+        }
+    }
+
+    var systemImage: String {
+        switch self {
+        case .fullGym: "building.2.fill"
+        case .barbellHome: "figure.strengthtraining.traditional"
+        case .dumbbellsOnly: "dumbbell.fill"
+        }
+    }
+}
+
+enum ReadinessLevel: String, CaseIterable, Codable, Identifiable, Sendable {
+    case fresh
+    case normal
+    case fatigued
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .fresh: "Fresh"
+        case .normal: "Normal"
+        case .fatigued: "Fatigued"
+        }
+    }
+
+    var modeLabel: String {
+        switch self {
+        case .fresh: "PR Mode (+1 step)"
+        case .normal: "Prescribed"
+        case .fatigued: "Back-Off (-10%)"
+        }
+    }
+
+    var systemImage: String {
+        switch self {
+        case .fresh: "bolt.fill"
+        case .normal: "checkmark.circle.fill"
+        case .fatigued: "shield.lefthalf.filled"
+        }
+    }
+
+    var tint: Color {
+        switch self {
+        case .fresh: .orange
+        case .normal: .blue
+        case .fatigued: .green
+        }
+    }
+}
+
+enum SplitTemplateID: String, CaseIterable, Codable, Identifiable, Sendable {
+    case fullBody3
+    case upperLower4
+    case pplUpperLower5
+    case ppl6
+    case titanStrength6
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .fullBody3: "3-Day Full Body"
+        case .upperLower4: "4-Day Upper / Lower"
+        case .pplUpperLower5: "5-Day PPL + Upper/Lower"
+        case .ppl6: "6-Day Push / Pull / Legs"
+        case .titanStrength6: "6-Day TitanSplit Strength"
+        }
+    }
+
+    var daysPerWeek: Int {
+        switch self {
+        case .fullBody3: 3
+        case .upperLower4: 4
+        case .pplUpperLower5: 5
+        case .ppl6, .titanStrength6: 6
+        }
+    }
+
+    var tagline: String {
+        switch self {
+        case .fullBody3: "Hit every major lift 3×/week with plenty of recovery"
+        case .upperLower4: "Classic strength & hypertrophy balance (2 Upper, 2 Lower)"
+        case .pplUpperLower5: "High-frequency upper & lower mix with 2 rest days"
+        case .ppl6: "Push, Pull, Legs repeated twice for maximum volume"
+        case .titanStrength6: "Dedicated Legs, Back, Chest, Arms, Shoulders + Sunday Deadlift"
+        }
+    }
+}
+
+struct UserProfile: Codable, Hashable, Sendable {
+    var name: String = ""
+    var unit: WeightUnit = .kg
+    var progressiveOverloadEnabled: Bool = true
+    var goal: TrainingGoal = .strength
+    var trainingDaysPerWeek: Int = 6
+    var equipment: EquipmentProfile = .fullGym
+    var splitTemplate: SplitTemplateID = .titanStrength6
+    var focusLifts: [String] = ["Deadlift", "Squats", "Flat Bench Press", "Barbell Row"]
+    var hasCompletedOnboarding: Bool = false
+}
+
 enum DayOfWeek: Int, CaseIterable, Codable, Identifiable, Sendable {
     case mon = 1
     case tue = 2
@@ -38,7 +223,6 @@ enum DayOfWeek: Int, CaseIterable, Codable, Identifiable, Sendable {
     }
 
     static var today: DayOfWeek {
-        // Calendar weekday: Sun=1, Mon=2, ..., Sat=7
         let weekday = Calendar.current.component(.weekday, from: Date())
         switch weekday {
         case 1: return .sun
@@ -105,7 +289,6 @@ struct CompletedExerciseLog: Identifiable, Codable, Hashable, Sendable {
     }
 
     var bestEstimated1RM: Double {
-        // Epley formula: w * (1 + r / 30)
         sets.filter { $0.isCompleted && $0.reps > 0 }
             .map { set in
                 if set.reps == 1 { return set.weightKg }
@@ -144,6 +327,19 @@ struct PersonalRecord: Identifiable, Codable, Hashable, Sendable {
     var estimated1RM: Double
 }
 
+struct PlateBreakdown: Hashable, Sendable {
+    let plateWeight: Double
+    let countPerSide: Int
+}
+
+struct RampStep: Identifiable, Hashable, Sendable {
+    let id = UUID()
+    let label: String
+    let weight: Double
+    let reps: Int
+    let isWarmup: Bool
+}
+
 extension Color {
     init(hex: String) {
         let cleaned = hex.trimmingCharacters(in: CharacterSet.alphanumerics.inverted)
@@ -163,11 +359,15 @@ extension Color {
     }
 }
 
+// MARK: - Store
+
 @MainActor
 @Observable
 final class WorkoutStore {
-    var plans: [WorkoutDayPlan] = DefaultSplit.plans
+    var profile: UserProfile = UserProfile()
+    var plans: [WorkoutDayPlan] = SplitTemplates.plans(for: .titanStrength6, goal: .strength, equipment: .fullGym)
     var selectedDay: DayOfWeek = .today
+    var todayReadiness: ReadinessLevel = .normal
     var activeDrafts: [DayOfWeek: [UUID: [SetDraft]]] = [:]
     var activeNotes: [DayOfWeek: String] = [:]
     var restDayChecklist: Set<String> = []
@@ -180,10 +380,42 @@ final class WorkoutStore {
     var isRestTimerRunning: Bool = false
     private var timerTask: Task<Void, Never>?
 
+    var unit: WeightUnit { profile.unit }
+
+    // Schema-safe local persistence (backward-compatible with v1 JSON)
     private struct PersistedState: Codable {
+        var schemaVersion: Int = 2
+        var profile: UserProfile?
+        var plans: [WorkoutDayPlan]?
         var sessions: [WorkoutSessionLog]
         var records: [PersonalRecord]
         var restDayChecklist: [String]
+
+        init(
+            schemaVersion: Int = 2,
+            profile: UserProfile?,
+            plans: [WorkoutDayPlan]?,
+            sessions: [WorkoutSessionLog],
+            records: [PersonalRecord],
+            restDayChecklist: [String]
+        ) {
+            self.schemaVersion = schemaVersion
+            self.profile = profile
+            self.plans = plans
+            self.sessions = sessions
+            self.records = records
+            self.restDayChecklist = restDayChecklist
+        }
+
+        init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            schemaVersion = (try? c.decodeIfPresent(Int.self, forKey: .schemaVersion)) ?? 1
+            profile = try? c.decodeIfPresent(UserProfile.self, forKey: .profile)
+            plans = try? c.decodeIfPresent([WorkoutDayPlan].self, forKey: .plans)
+            sessions = (try? c.decodeIfPresent([WorkoutSessionLog].self, forKey: .sessions)) ?? []
+            records = (try? c.decodeIfPresent([PersonalRecord].self, forKey: .records)) ?? []
+            restDayChecklist = (try? c.decodeIfPresent([String].self, forKey: .restDayChecklist)) ?? []
+        }
     }
 
     private var storageURL: URL {
@@ -195,6 +427,220 @@ final class WorkoutStore {
         load()
         resetDraftsIfNeeded()
     }
+
+    // MARK: - Onboarding & Profile
+
+    func completeOnboarding(
+        name: String,
+        unit: WeightUnit,
+        progressiveOverload: Bool,
+        goal: TrainingGoal,
+        daysPerWeek: Int,
+        equipment: EquipmentProfile,
+        template: SplitTemplateID,
+        focusLifts: [String],
+        startingPRs: [String: Double]
+    ) {
+        var newProfile = UserProfile(
+            name: name.trimmingCharacters(in: .whitespacesAndNewlines),
+            unit: unit,
+            progressiveOverloadEnabled: progressiveOverload,
+            goal: goal,
+            trainingDaysPerWeek: daysPerWeek,
+            equipment: equipment,
+            splitTemplate: template,
+            focusLifts: focusLifts.isEmpty ? SplitTemplates.defaultFocusLifts(for: template) : focusLifts,
+            hasCompletedOnboarding: true
+        )
+        profile = newProfile
+
+        var generatedPlans = SplitTemplates.plans(for: template, goal: goal, equipment: equipment, unit: unit)
+
+        // Seed starting PRs and pre-fill prescribed top sets if user entered numbers
+        var seededRecords: [PersonalRecord] = []
+        for (liftName, weight) in startingPRs where weight > 0 {
+            seededRecords.append(
+                PersonalRecord(
+                    exerciseName: liftName,
+                    weightKg: weight,
+                    reps: goal == .strength ? 3 : 8,
+                    date: Date(),
+                    estimated1RM: weight * (1.0 + Double(goal == .strength ? 3 : 8) / 30.0)
+                )
+            )
+            // Update matching exercise's PR target
+            for pIdx in generatedPlans.indices {
+                for eIdx in generatedPlans[pIdx].exercises.indices where generatedPlans[pIdx].exercises[eIdx].name == liftName {
+                    generatedPlans[pIdx].exercises[eIdx].prTargetKg = weight
+                }
+            }
+        }
+
+        if !seededRecords.isEmpty {
+            records = seededRecords
+        } else if records.isEmpty {
+            records = SplitTemplates.defaultRecords(for: generatedPlans)
+        }
+
+        plans = generatedPlans
+        activeDrafts = [:]
+        todayReadiness = .normal
+        resetDraftsIfNeeded()
+
+        // Ensure focus lifts exist in plans
+        if newProfile.focusLifts.isEmpty {
+            newProfile.focusLifts = allExerciseNames.prefix(4).map { $0 }
+            profile = newProfile
+        }
+        save()
+    }
+
+    func updateProfile(_ transform: (inout UserProfile) -> Void) {
+        transform(&profile)
+        save()
+    }
+
+    func applyTemplate(_ template: SplitTemplateID) {
+        profile.splitTemplate = template
+        profile.trainingDaysPerWeek = template.daysPerWeek
+        plans = SplitTemplates.plans(for: template, goal: profile.goal, equipment: profile.equipment, unit: profile.unit)
+        profile.focusLifts = SplitTemplates.defaultFocusLifts(for: template)
+        activeDrafts = [:]
+        todayReadiness = .normal
+        resetDraftsIfNeeded()
+        save()
+    }
+
+    func resetOnboarding() {
+        profile.hasCompletedOnboarding = false
+        save()
+    }
+
+    // MARK: - Split Editing
+
+    func addExercise(
+        to day: DayOfWeek,
+        name: String,
+        muscleTag: String,
+        setsCount: Int,
+        startingWeight: Double,
+        reps: Int
+    ) {
+        guard let idx = plans.firstIndex(where: { $0.day == day }) else { return }
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+
+        let sets = (0..<max(1, setsCount)).map { i in
+            SetDraft(weightKg: startingWeight + Double(i) * unit.stepIncrement, reps: reps)
+        }
+        let ex = ExercisePlan(
+            name: trimmed,
+            muscleTag: muscleTag.isEmpty ? plans[idx].muscleGroup : muscleTag,
+            prescribedSets: sets,
+            defaultRestSeconds: profile.goal.defaultRestSeconds
+        )
+        plans[idx].isRestDay = false
+        plans[idx].exercises.append(ex)
+        activeDrafts[day]?[ex.id] = sets
+        save()
+    }
+
+    func deleteExercise(from day: DayOfWeek, exerciseId: UUID) {
+        guard let idx = plans.firstIndex(where: { $0.day == day }) else { return }
+        plans[idx].exercises.removeAll { $0.id == exerciseId }
+        activeDrafts[day]?.removeValue(forKey: exerciseId)
+        save()
+    }
+
+    // MARK: - Readiness Mode & PR Ramp
+
+    func setReadiness(_ level: ReadinessLevel, for day: DayOfWeek) {
+        todayReadiness = level
+        let dayPlan = plan(for: day)
+        var dayMap = activeDrafts[day] ?? [:]
+
+        for ex in dayPlan.exercises {
+            let current = dayMap[ex.id] ?? ex.prescribedSets
+            let adjusted: [SetDraft] = current.enumerated().map { idx, set in
+                // Never modify already-completed sets
+                guard !set.isCompleted else { return set }
+                let baseWeight = ex.prescribedSets.indices.contains(idx)
+                    ? ex.prescribedSets[idx].weightKg
+                    : set.weightKg
+                var copy = set
+                switch level {
+                case .normal:
+                    copy.weightKg = baseWeight
+                case .fresh:
+                    // PR Mode: nudge the final working set by +1 increment
+                    if idx == current.count - 1 && !set.isWarmup {
+                        copy.weightKg = baseWeight + unit.stepIncrement
+                    } else {
+                        copy.weightKg = baseWeight
+                    }
+                case .fatigued:
+                    // Smart Back-Off: -10% rounded to nearest increment
+                    let reduced = baseWeight * 0.90
+                    copy.weightKg = Self.roundWeight(reduced, increment: unit.stepIncrement)
+                }
+                return copy
+            }
+            dayMap[ex.id] = adjusted
+        }
+        activeDrafts[day] = dayMap
+    }
+
+    func loadRampSets(_ steps: [RampStep], into exercise: ExercisePlan, on day: DayOfWeek) {
+        let drafts = steps.map {
+            SetDraft(weightKg: $0.weight, reps: $0.reps, isCompleted: false, isWarmup: $0.isWarmup)
+        }
+        var dayMap = activeDrafts[day] ?? [:]
+        dayMap[exercise.id] = drafts
+        activeDrafts[day] = dayMap
+    }
+
+    // MARK: - Plate Calculator & PR Ramp Helpers
+
+    static func roundWeight(_ value: Double, increment: Double) -> Double {
+        guard increment > 0 else { return value }
+        return max(0, (value / increment).rounded() * increment)
+    }
+
+    static func platesPerSide(targetWeight: Double, unit: WeightUnit) -> (plates: [PlateBreakdown], remainder: Double) {
+        let bar = unit.barbellWeight
+        guard targetWeight > bar else { return ([], 0) }
+        var perSide = (targetWeight - bar) / 2.0
+        var result: [PlateBreakdown] = []
+
+        for plate in unit.availablePlates {
+            let count = Int(perSide / plate)
+            if count > 0 {
+                result.append(PlateBreakdown(plateWeight: plate, countPerSide: count))
+                perSide -= Double(count) * plate
+            }
+        }
+        return (result, max(0, perSide * 2.0))
+    }
+
+    static func prRampSets(targetPR: Double, unit: WeightUnit) -> [RampStep] {
+        let bar = unit.barbellWeight
+        let step = unit.stepIncrement
+        let safeTarget = max(bar, targetPR)
+        let percentages: [(String, Double, Int, Bool)] = [
+            ("Warm-up 1", 0.50, 8, true),
+            ("Warm-up 2", 0.65, 5, true),
+            ("Feeler", 0.78, 3, true),
+            ("Primer", 0.88, 2, false),
+            ("PR Attempt", 1.00, 1, false)
+        ]
+        return percentages.map { label, pct, reps, warmup in
+            let raw = max(bar, safeTarget * pct)
+            let rounded = pct == 1.0 ? safeTarget : roundWeight(raw, increment: step)
+            return RampStep(label: label, weight: rounded, reps: reps, isWarmup: warmup)
+        }
+    }
+
+    // MARK: - Workout Logging
 
     func plan(for day: DayOfWeek) -> WorkoutDayPlan {
         plans.first(where: { $0.day == day }) ?? plans[0]
@@ -220,7 +666,7 @@ final class WorkoutStore {
 
     func addSet(day: DayOfWeek, exercise: ExercisePlan) {
         var current = sets(for: day, exercise: exercise)
-        let last = current.last ?? SetDraft(weightKg: 20, reps: 10)
+        let last = current.last ?? SetDraft(weightKg: 20, reps: profile.goal.defaultReps)
         current.append(SetDraft(weightKg: last.weightKg, reps: last.reps, isCompleted: false))
         var dayMap = activeDrafts[day] ?? [:]
         dayMap[exercise.id] = current
@@ -256,8 +702,10 @@ final class WorkoutStore {
     }
 
     @discardableResult
-    func saveSession(for day: DayOfWeek) -> (session: WorkoutSessionLog, newPRs: [PersonalRecord]) {
+    func saveSession(for day: DayOfWeek) -> (session: WorkoutSessionLog, newPRs: [PersonalRecord], progressedLifts: [String]) {
         let dayPlan = plan(for: day)
+        var progressedLifts: [String] = []
+
         let exerciseLogs: [CompletedExerciseLog] = dayPlan.exercises.compactMap { ex in
             let currentSets = sets(for: day, exercise: ex)
             guard currentSets.contains(where: \.isCompleted) else { return nil }
@@ -266,6 +714,22 @@ final class WorkoutStore {
                 sets: currentSets,
                 notes: ex.notes
             )
+        }
+
+        // Auto Progressive Overload: if enabled and all prescribed sets were completed, bump top set for next week
+        if profile.progressiveOverloadEnabled,
+           let planIdx = plans.firstIndex(where: { $0.day == day }) {
+            for exIdx in plans[planIdx].exercises.indices {
+                let ex = plans[planIdx].exercises[exIdx]
+                let loggedSets = sets(for: day, exercise: ex)
+                let allDone = !loggedSets.isEmpty && loggedSets.allSatisfy(\.isCompleted)
+                if allDone, let lastIdx = plans[planIdx].exercises[exIdx].prescribedSets.indices.last {
+                    let loggedTop = loggedSets.map(\.weightKg).max() ?? plans[planIdx].exercises[exIdx].prescribedSets[lastIdx].weightKg
+                    let nextTarget = loggedTop + unit.stepIncrement
+                    plans[planIdx].exercises[exIdx].prescribedSets[lastIdx].weightKg = nextTarget
+                    progressedLifts.append("\(ex.name) → \(nextTarget.cleanWeight) \(unit.label)")
+                }
+            }
         }
 
         let session = WorkoutSessionLog(
@@ -307,12 +771,12 @@ final class WorkoutStore {
             }
         }
 
-        // Reset drafts for the saved day so next week starts clean
         activeDrafts[day] = nil
         activeNotes[day] = nil
+        todayReadiness = .normal
         stopRestTimer()
         save()
-        return (session, newPRs)
+        return (session, newPRs, progressedLifts)
     }
 
     func toggleRestItem(_ item: String) {
@@ -325,6 +789,7 @@ final class WorkoutStore {
     }
 
     // MARK: - Rest Timer
+
     func startRestTimer(seconds: Int) {
         timerTask?.cancel()
         restTotalSeconds = seconds
@@ -351,6 +816,19 @@ final class WorkoutStore {
     }
 
     // MARK: - Derived Stats
+
+    var allExerciseNames: [String] {
+        var seen = Set<String>()
+        var names: [String] = []
+        for plan in plans {
+            for ex in plan.exercises where !seen.contains(ex.name) {
+                seen.insert(ex.name)
+                names.append(ex.name)
+            }
+        }
+        return names
+    }
+
     var weeklyVolumeKg: Double {
         let weekAgo = Calendar.current.date(byAdding: .day, value: -7, to: Date()) ?? Date()
         return sessions.filter { $0.date >= weekAgo }.reduce(0) { $0 + $1.totalVolumeKg }
@@ -362,7 +840,8 @@ final class WorkoutStore {
     }
 
     var trackedLiftNames: [String] {
-        ["Deadlift", "Squats", "Flat Bench Press", "Barbell Row"]
+        let focus = profile.focusLifts.filter { !($0.isEmpty) }
+        return focus.isEmpty ? Array(allExerciseNames.prefix(4)) : focus
     }
 
     func historyPoints(for exerciseName: String) -> [(date: Date, topWeight: Double, e1rm: Double)] {
@@ -393,11 +872,12 @@ final class WorkoutStore {
 
     func clearAllHistory() {
         sessions = []
-        records = DefaultSplit.baselineRecords
+        records = SplitTemplates.defaultRecords(for: plans)
         save()
     }
 
     // MARK: - Persistence
+
     private func resetDraftsIfNeeded() {
         for plan in plans where !plan.isRestDay {
             if activeDrafts[plan.day] == nil {
@@ -413,8 +893,13 @@ final class WorkoutStore {
     private func load() {
         guard let data = try? Data(contentsOf: storageURL),
               let state = try? JSONDecoder().decode(PersistedState.self, from: data) else {
-            records = DefaultSplit.baselineRecords
             return
+        }
+        if let savedProfile = state.profile {
+            profile = savedProfile
+        }
+        if let savedPlans = state.plans, !savedPlans.isEmpty {
+            plans = savedPlans
         }
         sessions = state.sessions
         records = state.records
@@ -423,6 +908,9 @@ final class WorkoutStore {
 
     private func save() {
         let state = PersistedState(
+            schemaVersion: 2,
+            profile: profile,
+            plans: plans,
             sessions: sessions,
             records: records,
             restDayChecklist: Array(restDayChecklist)
@@ -433,307 +921,270 @@ final class WorkoutStore {
     }
 }
 
-enum DefaultSplit {
-    static let plans: [WorkoutDayPlan] = [
-        WorkoutDayPlan(
-            day: .mon,
-            muscleGroup: "Legs",
-            subtitle: "Quad & Hamstring Strength",
-            systemImage: "figure.strengthtraining.traditional",
-            accentHex: "#FF6B2C",
-            exercises: [
-                ExercisePlan(
-                    name: "Squats",
-                    muscleTag: "Quads / Glutes",
-                    prescribedSets: [
-                        SetDraft(weightKg: 40, reps: 10),
-                        SetDraft(weightKg: 60, reps: 8),
-                        SetDraft(weightKg: 80, reps: 6)
-                    ],
-                    notes: "Occasional 100 kg PR (3–4 reps)",
-                    prTargetKg: 100,
-                    defaultRestSeconds: 150
-                ),
-                ExercisePlan(
-                    name: "Front Leg Curls",
-                    muscleTag: "Quads",
-                    prescribedSets: [
-                        SetDraft(weightKg: 60, reps: 12),
-                        SetDraft(weightKg: 70, reps: 10),
-                        SetDraft(weightKg: 80, reps: 8)
-                    ],
-                    defaultRestSeconds: 90
-                ),
-                ExercisePlan(
-                    name: "Reverse Leg Curls",
-                    muscleTag: "Hamstrings",
-                    prescribedSets: [
-                        SetDraft(weightKg: 50, reps: 12),
-                        SetDraft(weightKg: 60, reps: 10),
-                        SetDraft(weightKg: 70, reps: 8)
-                    ],
-                    defaultRestSeconds: 90
-                ),
-                ExercisePlan(
-                    name: "Calf Raises",
-                    muscleTag: "Calves",
-                    prescribedSets: [
-                        SetDraft(weightKg: 30, reps: 15),
-                        SetDraft(weightKg: 40, reps: 12),
-                        SetDraft(weightKg: 50, reps: 12)
-                    ],
-                    defaultRestSeconds: 60
-                )
-            ]
-        ),
-        WorkoutDayPlan(
-            day: .tue,
-            muscleGroup: "Back",
-            subtitle: "Width & Mid-Back Thickness",
-            systemImage: "figure.rower",
-            accentHex: "#3B82F6",
-            exercises: [
-                ExercisePlan(
-                    name: "Lat Pulldown",
-                    muscleTag: "Lats",
-                    prescribedSets: [
-                        SetDraft(weightKg: 60, reps: 12),
-                        SetDraft(weightKg: 70, reps: 10),
-                        SetDraft(weightKg: 80, reps: 8)
-                    ],
-                    defaultRestSeconds: 90
-                ),
-                ExercisePlan(
-                    name: "Seated Row",
-                    muscleTag: "Mid Back",
-                    prescribedSets: [
-                        SetDraft(weightKg: 40, reps: 12),
-                        SetDraft(weightKg: 50, reps: 10),
-                        SetDraft(weightKg: 60, reps: 10)
-                    ],
-                    defaultRestSeconds: 90
-                ),
-                ExercisePlan(
-                    name: "Barbell Row",
-                    muscleTag: "Upper / Lower Back",
-                    prescribedSets: [
-                        SetDraft(weightKg: 40, reps: 10),
-                        SetDraft(weightKg: 60, reps: 8),
-                        SetDraft(weightKg: 80, reps: 6)
-                    ],
-                    prTargetKg: 80,
-                    defaultRestSeconds: 120
-                )
-            ]
-        ),
-        WorkoutDayPlan(
-            day: .wed,
-            muscleGroup: "Chest",
-            subtitle: "Pressing Power & Fly Isolation",
-            systemImage: "dumbbell.fill",
-            accentHex: "#EF4444",
-            exercises: [
-                ExercisePlan(
-                    name: "Flat Bench Press",
-                    muscleTag: "Mid Chest",
-                    prescribedSets: [
-                        SetDraft(weightKg: 40, reps: 10),
-                        SetDraft(weightKg: 60, reps: 8),
-                        SetDraft(weightKg: 80, reps: 5)
-                    ],
-                    prTargetKg: 80,
-                    defaultRestSeconds: 150
-                ),
-                ExercisePlan(
-                    name: "Incline Dumbbell Press",
-                    muscleTag: "Upper Chest",
-                    prescribedSets: [
-                        SetDraft(weightKg: 20, reps: 10),
-                        SetDraft(weightKg: 22.5, reps: 8),
-                        SetDraft(weightKg: 25, reps: 8)
-                    ],
-                    defaultRestSeconds: 120
-                ),
-                ExercisePlan(
-                    name: "Chest Fly",
-                    muscleTag: "Inner / Outer Chest",
-                    prescribedSets: [
-                        SetDraft(weightKg: 40, reps: 12),
-                        SetDraft(weightKg: 50, reps: 10),
-                        SetDraft(weightKg: 60, reps: 10)
-                    ],
-                    defaultRestSeconds: 90
-                )
-            ]
-        ),
-        WorkoutDayPlan(
-            day: .thu,
-            muscleGroup: "Arms",
-            subtitle: "Biceps, Forearms & Grip",
-            systemImage: "hand.raised.fill",
-            accentHex: "#8B5CF6",
-            exercises: [
-                ExercisePlan(
-                    name: "Dumbbell Curl",
-                    muscleTag: "Biceps",
-                    prescribedSets: [
-                        SetDraft(weightKg: 15, reps: 12),
-                        SetDraft(weightKg: 18, reps: 10),
-                        SetDraft(weightKg: 20, reps: 8)
-                    ],
-                    defaultRestSeconds: 75
-                ),
-                ExercisePlan(
-                    name: "Hammer Curl",
-                    muscleTag: "Brachialis",
-                    prescribedSets: [
-                        SetDraft(weightKg: 20, reps: 10),
-                        SetDraft(weightKg: 23, reps: 8),
-                        SetDraft(weightKg: 25, reps: 6)
-                    ],
-                    defaultRestSeconds: 75
-                ),
-                ExercisePlan(
-                    name: "Reverse Grip Biceps Curl",
-                    muscleTag: "Brachioradialis",
-                    prescribedSets: [
-                        SetDraft(weightKg: 10, reps: 12),
-                        SetDraft(weightKg: 20, reps: 10),
-                        SetDraft(weightKg: 25, reps: 8)
-                    ],
-                    defaultRestSeconds: 75
-                ),
-                ExercisePlan(
-                    name: "Forearms",
-                    muscleTag: "Wrist Flexors",
-                    prescribedSets: [
-                        SetDraft(weightKg: 30, reps: 15),
-                        SetDraft(weightKg: 40, reps: 12),
-                        SetDraft(weightKg: 50, reps: 10)
-                    ],
-                    defaultRestSeconds: 60
-                ),
-                ExercisePlan(
-                    name: "Finger Extensors",
-                    muscleTag: "Grip Balance",
-                    prescribedSets: [
-                        SetDraft(weightKg: 10, reps: 15)
-                    ],
-                    notes: "Single set to balance forearm extensors",
-                    defaultRestSeconds: 45
-                )
-            ]
-        ),
-        WorkoutDayPlan(
-            day: .fri,
-            muscleGroup: "Shoulders & Tris",
-            subtitle: "Delts, Traps & Triceps",
-            systemImage: "figure.arms.open",
-            accentHex: "#F59E0B",
-            exercises: [
-                ExercisePlan(
-                    name: "Dumbbell Shoulder Press",
-                    muscleTag: "Front / Side Delts",
-                    prescribedSets: [
-                        SetDraft(weightKg: 18, reps: 10),
-                        SetDraft(weightKg: 20, reps: 8),
-                        SetDraft(weightKg: 22.5, reps: 8)
-                    ],
-                    defaultRestSeconds: 120
-                ),
-                ExercisePlan(
-                    name: "Lateral Raises",
-                    muscleTag: "Side Delts",
-                    prescribedSets: [
-                        SetDraft(weightKg: 8, reps: 15),
-                        SetDraft(weightKg: 10, reps: 12),
-                        SetDraft(weightKg: 12.5, reps: 10)
-                    ],
-                    defaultRestSeconds: 60
-                ),
-                ExercisePlan(
-                    name: "Face Pullover",
-                    muscleTag: "Rear Delts / Posture",
-                    prescribedSets: [
-                        SetDraft(weightKg: 30, reps: 15),
-                        SetDraft(weightKg: 40, reps: 12),
-                        SetDraft(weightKg: 50, reps: 12)
-                    ],
-                    defaultRestSeconds: 60
-                ),
-                ExercisePlan(
-                    name: "Barbell Shrugs",
-                    muscleTag: "Traps",
-                    prescribedSets: [
-                        SetDraft(weightKg: 40, reps: 12),
-                        SetDraft(weightKg: 60, reps: 10),
-                        SetDraft(weightKg: 80, reps: 8)
-                    ],
-                    defaultRestSeconds: 90
-                ),
-                ExercisePlan(
-                    name: "Triceps Pushdown",
-                    muscleTag: "Triceps",
-                    prescribedSets: [
-                        SetDraft(weightKg: 40, reps: 12),
-                        SetDraft(weightKg: 50, reps: 10),
-                        SetDraft(weightKg: 60, reps: 8)
-                    ],
-                    defaultRestSeconds: 75
-                )
-            ]
-        ),
-        WorkoutDayPlan(
-            day: .sat,
-            muscleGroup: "Rest / Recovery",
-            subtitle: "Recharge Before Deadlift Sunday",
-            systemImage: "moon.stars.fill",
-            accentHex: "#10B981",
-            isRestDay: true,
-            exercises: []
-        ),
-        WorkoutDayPlan(
-            day: .sun,
-            muscleGroup: "Posterior Chain",
-            subtitle: "Deadlift Progression Ladder",
-            systemImage: "flame.fill",
-            accentHex: "#EC4899",
-            exercises: [
-                ExercisePlan(
-                    name: "Deadlift",
-                    muscleTag: "Posterior Chain",
-                    prescribedSets: [
-                        SetDraft(weightKg: 60, reps: 8, isWarmup: true),
-                        SetDraft(weightKg: 80, reps: 6, isWarmup: true),
-                        SetDraft(weightKg: 100, reps: 5, isWarmup: true),
-                        SetDraft(weightKg: 120, reps: 4),
-                        SetDraft(weightKg: 140, reps: 3),
-                        SetDraft(weightKg: 160, reps: 2),
-                        SetDraft(weightKg: 180, reps: 1)
-                    ],
-                    notes: "Start with 60 kg; ramp 80 → 100 → 120 → 140 → 160 → 180 kg",
-                    prTargetKg: 180,
-                    defaultRestSeconds: 180
-                )
-            ]
-        )
-    ]
+// MARK: - Built-In Generic Split Templates
 
-    static let baselineRecords: [PersonalRecord] = [
-        PersonalRecord(exerciseName: "Deadlift", weightKg: 180, reps: 1, date: Date(), estimated1RM: 180),
-        PersonalRecord(exerciseName: "Squats", weightKg: 100, reps: 3, date: Date(), estimated1RM: 110),
-        PersonalRecord(exerciseName: "Flat Bench Press", weightKg: 80, reps: 5, date: Date(), estimated1RM: 93.3),
-        PersonalRecord(exerciseName: "Barbell Row", weightKg: 80, reps: 6, date: Date(), estimated1RM: 96)
-    ]
-
+enum SplitTemplates {
     static let recoveryChecklist: [String] = [
         "10,000+ easy steps or light walk",
         "10 min hip flexor & hamstring mobility",
-        "High-protein meals (eggs, paneer/curd, dal, rice)",
+        "Hit daily protein target",
         "3–4 L water & electrolytes",
-        "7.5–8 hours sleep before Deadlift Sunday"
+        "7.5–8 hours quality sleep"
     ]
 
+    static func defaultFocusLifts(for template: SplitTemplateID) -> [String] {
+        switch template {
+        case .titanStrength6:
+            return ["Deadlift", "Squats", "Flat Bench Press", "Barbell Row"]
+        case .fullBody3:
+            return ["Squats", "Flat Bench Press", "Deadlift", "Overhead Press"]
+        case .upperLower4:
+            return ["Flat Bench Press", "Squats", "Barbell Row", "Romanian Deadlift"]
+        case .pplUpperLower5, .ppl6:
+            return ["Flat Bench Press", "Squats", "Deadlift", "Lat Pulldown"]
+        }
+    }
+
+    static func defaultRecords(for plans: [WorkoutDayPlan]) -> [PersonalRecord] {
+        var recs: [PersonalRecord] = []
+        for plan in plans {
+            for ex in plan.exercises {
+                if let pr = ex.prTargetKg {
+                    recs.append(PersonalRecord(exerciseName: ex.name, weightKg: pr, reps: 1, date: Date(), estimated1RM: pr))
+                }
+            }
+        }
+        return recs
+    }
+
+    static func plans(
+        for template: SplitTemplateID,
+        goal: TrainingGoal,
+        equipment: EquipmentProfile,
+        unit: WeightUnit = .kg
+    ) -> [WorkoutDayPlan] {
+        let rest = goal.defaultRestSeconds
+        let reps = goal.defaultReps
+        let factor = unit == .lb ? 2.2 : 1.0
+        func w(_ kg: Double) -> Double {
+            WorkoutStore.roundWeight(kg * factor, increment: unit.stepIncrement)
+        }
+        func ex(_ name: String, _ tag: String, _ weights: [Double], reps r: Int? = nil, pr: Double? = nil, notes: String = "") -> ExercisePlan {
+            let targetReps = r ?? reps
+            let sets = weights.enumerated().map { idx, val in
+                SetDraft(weightKg: w(val), reps: max(3, targetReps - idx))
+            }
+            return ExercisePlan(
+                name: name,
+                muscleTag: tag,
+                prescribedSets: sets,
+                notes: notes,
+                prTargetKg: pr.map { w($0) },
+                defaultRestSeconds: rest
+            )
+        }
+        func restDay(_ day: DayOfWeek, _ subtitle: String = "Active Recovery & Mobility") -> WorkoutDayPlan {
+            WorkoutDayPlan(
+                day: day,
+                muscleGroup: "Rest / Recovery",
+                subtitle: subtitle,
+                systemImage: "moon.stars.fill",
+                accentHex: "#10B981",
+                isRestDay: true,
+                exercises: []
+            )
+        }
+
+        let isDB = equipment == .dumbbellsOnly
+
+        switch template {
+        case .titanStrength6:
+            return [
+                WorkoutDayPlan(day: .mon, muscleGroup: "Legs", subtitle: "Quad & Hamstring Strength", systemImage: "figure.strengthtraining.traditional", accentHex: "#FF6B2C", exercises: [
+                    ex(isDB ? "Goblet Squat" : "Squats", "Quads / Glutes", [40, 60, 80], pr: 100, notes: "Occasional 100 kg PR (3–4 reps)"),
+                    ex("Front Leg Curls", "Quads", [60, 70, 80], reps: 12),
+                    ex("Reverse Leg Curls", "Hamstrings", [50, 60, 70], reps: 12),
+                    ex("Calf Raises", "Calves", [30, 40, 50], reps: 15)
+                ]),
+                WorkoutDayPlan(day: .tue, muscleGroup: "Back", subtitle: "Width & Mid-Back Thickness", systemImage: "figure.rower", accentHex: "#3B82F6", exercises: [
+                    ex("Lat Pulldown", "Lats", [60, 70, 80], reps: 12),
+                    ex("Seated Row", "Mid Back", [40, 50, 60], reps: 12),
+                    ex(isDB ? "Dumbbell Row" : "Barbell Row", "Upper / Lower Back", [40, 60, 80], pr: 80)
+                ]),
+                WorkoutDayPlan(day: .wed, muscleGroup: "Chest", subtitle: "Pressing Power & Isolation", systemImage: "dumbbell.fill", accentHex: "#EF4444", exercises: [
+                    ex(isDB ? "Flat Dumbbell Press" : "Flat Bench Press", "Mid Chest", [40, 60, 80], pr: 80),
+                    ex("Incline Dumbbell Press", "Upper Chest", [20, 22.5, 25], reps: 10),
+                    ex("Chest Fly", "Inner / Outer Chest", [40, 50, 60], reps: 12)
+                ]),
+                WorkoutDayPlan(day: .thu, muscleGroup: "Arms", subtitle: "Biceps, Forearms & Grip", systemImage: "hand.raised.fill", accentHex: "#8B5CF6", exercises: [
+                    ex("Dumbbell Curl", "Biceps", [15, 18, 20], reps: 12),
+                    ex("Hammer Curl", "Brachialis", [20, 23, 25], reps: 10),
+                    ex("Reverse Grip Biceps Curl", "Brachioradialis", [10, 20, 25], reps: 12),
+                    ex("Forearms", "Wrist Flexors", [30, 40, 50], reps: 15),
+                    ex("Finger Extensors", "Grip Balance", [10], reps: 15, notes: "Single set to balance forearm extensors")
+                ]),
+                WorkoutDayPlan(day: .fri, muscleGroup: "Shoulders & Tris", subtitle: "Delts, Traps & Triceps", systemImage: "figure.arms.open", accentHex: "#F59E0B", exercises: [
+                    ex("Dumbbell Shoulder Press", "Front / Side Delts", [18, 20, 22.5], reps: 10),
+                    ex("Lateral Raises", "Side Delts", [8, 10, 12.5], reps: 15),
+                    ex("Face Pullover", "Rear Delts / Posture", [30, 40, 50], reps: 15),
+                    ex("Barbell Shrugs", "Traps", [40, 60, 80], reps: 12),
+                    ex("Triceps Pushdown", "Triceps", [40, 50, 60], reps: 12)
+                ]),
+                restDay(.sat, "Recharge Before Deadlift Sunday"),
+                WorkoutDayPlan(day: .sun, muscleGroup: "Posterior Chain", subtitle: "Deadlift Progression Ladder", systemImage: "flame.fill", accentHex: "#EC4899", exercises: [
+                    ExercisePlan(
+                        name: "Deadlift",
+                        muscleTag: "Posterior Chain",
+                        prescribedSets: [
+                            SetDraft(weightKg: w(60), reps: 8, isWarmup: true),
+                            SetDraft(weightKg: w(80), reps: 6, isWarmup: true),
+                            SetDraft(weightKg: w(100), reps: 5, isWarmup: true),
+                            SetDraft(weightKg: w(120), reps: 4),
+                            SetDraft(weightKg: w(140), reps: 3),
+                            SetDraft(weightKg: w(160), reps: 2),
+                            SetDraft(weightKg: w(180), reps: 1)
+                        ],
+                        notes: "Warm-up ramp into heavy top sets",
+                        prTargetKg: w(180),
+                        defaultRestSeconds: 180
+                    )
+                ])
+            ]
+
+        case .fullBody3:
+            return [
+                WorkoutDayPlan(day: .mon, muscleGroup: "Full Body A", subtitle: "Squat & Push Focus", systemImage: "figure.strengthtraining.traditional", accentHex: "#FF6B2C", exercises: [
+                    ex(isDB ? "Goblet Squat" : "Squats", "Quads / Glutes", [40, 55, 70], pr: 80),
+                    ex(isDB ? "Flat Dumbbell Press" : "Flat Bench Press", "Chest", [40, 55, 70], pr: 80),
+                    ex(isDB ? "Dumbbell Row" : "Barbell Row", "Back", [40, 50, 60]),
+                    ex("Lateral Raises", "Shoulders", [8, 10, 12.5], reps: 12)
+                ]),
+                restDay(.tue),
+                WorkoutDayPlan(day: .wed, muscleGroup: "Full Body B", subtitle: "Deadlift & Overhead Focus", systemImage: "flame.fill", accentHex: "#EC4899", exercises: [
+                    ex(isDB ? "Dumbbell RDL" : "Deadlift", "Posterior Chain", [60, 80, 100], pr: 120),
+                    ex("Overhead Press", "Shoulders", [30, 40, 45]),
+                    ex("Lat Pulldown", "Lats", [50, 60, 70], reps: 10),
+                    ex("Dumbbell Curl", "Biceps", [12.5, 15, 17.5], reps: 12)
+                ]),
+                restDay(.thu),
+                WorkoutDayPlan(day: .fri, muscleGroup: "Full Body C", subtitle: "Hypertrophy & Accessories", systemImage: "dumbbell.fill", accentHex: "#3B82F6", exercises: [
+                    ex("Incline Dumbbell Press", "Upper Chest", [17.5, 20, 22.5]),
+                    ex("Romanian Deadlift", "Hamstrings", [50, 65, 80]),
+                    ex("Seated Row", "Mid Back", [40, 50, 60]),
+                    ex("Triceps Pushdown", "Triceps", [35, 45, 55], reps: 12)
+                ]),
+                restDay(.sat),
+                restDay(.sun)
+            ]
+
+        case .upperLower4:
+            return [
+                WorkoutDayPlan(day: .mon, muscleGroup: "Upper Strength", subtitle: "Heavy Press & Pull", systemImage: "dumbbell.fill", accentHex: "#EF4444", exercises: [
+                    ex(isDB ? "Flat Dumbbell Press" : "Flat Bench Press", "Chest", [45, 60, 75], pr: 80),
+                    ex(isDB ? "Dumbbell Row" : "Barbell Row", "Back", [45, 60, 75], pr: 80),
+                    ex("Overhead Press", "Shoulders", [30, 40, 45]),
+                    ex("Lat Pulldown", "Lats", [55, 65, 75])
+                ]),
+                WorkoutDayPlan(day: .tue, muscleGroup: "Lower Strength", subtitle: "Squat & Posterior Chain", systemImage: "figure.strengthtraining.traditional", accentHex: "#FF6B2C", exercises: [
+                    ex(isDB ? "Goblet Squat" : "Squats", "Quads / Glutes", [50, 70, 85], pr: 100),
+                    ex("Romanian Deadlift", "Hamstrings", [60, 75, 90]),
+                    ex("Front Leg Curls", "Quads", [55, 65, 75], reps: 12),
+                    ex("Calf Raises", "Calves", [30, 40, 50], reps: 15)
+                ]),
+                restDay(.wed),
+                WorkoutDayPlan(day: .thu, muscleGroup: "Upper Hypertrophy", subtitle: "Volume & Arms", systemImage: "figure.arms.open", accentHex: "#8B5CF6", exercises: [
+                    ex("Incline Dumbbell Press", "Upper Chest", [20, 22.5, 25], reps: 10),
+                    ex("Seated Row", "Mid Back", [45, 55, 65], reps: 10),
+                    ex("Lateral Raises", "Side Delts", [8, 10, 12.5], reps: 15),
+                    ex("Dumbbell Curl", "Biceps", [15, 17.5, 20], reps: 12),
+                    ex("Triceps Pushdown", "Triceps", [40, 50, 60], reps: 12)
+                ]),
+                WorkoutDayPlan(day: .fri, muscleGroup: "Lower Hypertrophy", subtitle: "Deadlift & Leg Volume", systemImage: "flame.fill", accentHex: "#EC4899", exercises: [
+                    ex("Deadlift", "Posterior Chain", [70, 95, 120], pr: 140),
+                    ex("Reverse Leg Curls", "Hamstrings", [45, 55, 65], reps: 12),
+                    ex("Front Leg Curls", "Quads", [55, 65, 75], reps: 12),
+                    ex("Calf Raises", "Calves", [35, 45, 55], reps: 15)
+                ]),
+                restDay(.sat),
+                restDay(.sun)
+            ]
+
+        case .pplUpperLower5:
+            return [
+                WorkoutDayPlan(day: .mon, muscleGroup: "Push", subtitle: "Chest, Shoulders & Triceps", systemImage: "dumbbell.fill", accentHex: "#EF4444", exercises: [
+                    ex(isDB ? "Flat Dumbbell Press" : "Flat Bench Press", "Chest", [45, 60, 75], pr: 80),
+                    ex("Dumbbell Shoulder Press", "Shoulders", [17.5, 20, 22.5]),
+                    ex("Lateral Raises", "Side Delts", [8, 10, 12.5], reps: 15),
+                    ex("Triceps Pushdown", "Triceps", [40, 50, 60], reps: 12)
+                ]),
+                WorkoutDayPlan(day: .tue, muscleGroup: "Pull", subtitle: "Back, Rear Delts & Biceps", systemImage: "figure.rower", accentHex: "#3B82F6", exercises: [
+                    ex("Lat Pulldown", "Lats", [55, 65, 75]),
+                    ex(isDB ? "Dumbbell Row" : "Barbell Row", "Mid Back", [45, 60, 75]),
+                    ex("Face Pullover", "Rear Delts", [30, 40, 50], reps: 15),
+                    ex("Hammer Curl", "Biceps", [17.5, 20, 22.5], reps: 12)
+                ]),
+                WorkoutDayPlan(day: .wed, muscleGroup: "Legs", subtitle: "Quads, Hamstrings & Calves", systemImage: "figure.strengthtraining.traditional", accentHex: "#FF6B2C", exercises: [
+                    ex(isDB ? "Goblet Squat" : "Squats", "Quads / Glutes", [50, 70, 85], pr: 100),
+                    ex("Reverse Leg Curls", "Hamstrings", [45, 55, 65], reps: 12),
+                    ex("Front Leg Curls", "Quads", [55, 65, 75], reps: 12),
+                    ex("Calf Raises", "Calves", [30, 40, 50], reps: 15)
+                ]),
+                restDay(.thu),
+                WorkoutDayPlan(day: .fri, muscleGroup: "Upper", subtitle: "Incline Press & Pull Volume", systemImage: "figure.arms.open", accentHex: "#8B5CF6", exercises: [
+                    ex("Incline Dumbbell Press", "Upper Chest", [20, 22.5, 25]),
+                    ex("Seated Row", "Mid Back", [45, 55, 65]),
+                    ex("Chest Fly", "Chest", [40, 50, 60], reps: 12),
+                    ex("Dumbbell Curl", "Biceps", [15, 17.5, 20], reps: 12)
+                ]),
+                WorkoutDayPlan(day: .sat, muscleGroup: "Lower & Posterior", subtitle: "Deadlift & Leg Finishers", systemImage: "flame.fill", accentHex: "#EC4899", exercises: [
+                    ex("Deadlift", "Posterior Chain", [70, 100, 130], pr: 150),
+                    ex("Front Leg Curls", "Quads", [55, 65, 75], reps: 12),
+                    ex("Calf Raises", "Calves", [35, 45, 55], reps: 15)
+                ]),
+                restDay(.sun)
+            ]
+
+        case .ppl6:
+            return [
+                WorkoutDayPlan(day: .mon, muscleGroup: "Push A", subtitle: "Heavy Bench & Delts", systemImage: "dumbbell.fill", accentHex: "#EF4444", exercises: [
+                    ex(isDB ? "Flat Dumbbell Press" : "Flat Bench Press", "Chest", [45, 60, 75], pr: 80),
+                    ex("Dumbbell Shoulder Press", "Shoulders", [17.5, 20, 22.5]),
+                    ex("Lateral Raises", "Side Delts", [8, 10, 12.5], reps: 15),
+                    ex("Triceps Pushdown", "Triceps", [40, 50, 60], reps: 12)
+                ]),
+                WorkoutDayPlan(day: .tue, muscleGroup: "Pull A", subtitle: "Width & Thickness", systemImage: "figure.rower", accentHex: "#3B82F6", exercises: [
+                    ex("Lat Pulldown", "Lats", [55, 65, 75]),
+                    ex(isDB ? "Dumbbell Row" : "Barbell Row", "Mid Back", [45, 60, 75], pr: 80),
+                    ex("Face Pullover", "Rear Delts", [30, 40, 50], reps: 15),
+                    ex("Dumbbell Curl", "Biceps", [15, 17.5, 20], reps: 12)
+                ]),
+                WorkoutDayPlan(day: .wed, muscleGroup: "Legs A", subtitle: "Quad Dominant", systemImage: "figure.strengthtraining.traditional", accentHex: "#FF6B2C", exercises: [
+                    ex(isDB ? "Goblet Squat" : "Squats", "Quads / Glutes", [50, 70, 85], pr: 100),
+                    ex("Front Leg Curls", "Quads", [55, 65, 75], reps: 12),
+                    ex("Reverse Leg Curls", "Hamstrings", [45, 55, 65], reps: 12),
+                    ex("Calf Raises", "Calves", [30, 40, 50], reps: 15)
+                ]),
+                WorkoutDayPlan(day: .thu, muscleGroup: "Push B", subtitle: "Incline & Isolation", systemImage: "figure.arms.open", accentHex: "#F59E0B", exercises: [
+                    ex("Incline Dumbbell Press", "Upper Chest", [20, 22.5, 25]),
+                    ex("Chest Fly", "Chest", [40, 50, 60], reps: 12),
+                    ex("Lateral Raises", "Side Delts", [8, 10, 12.5], reps: 15),
+                    ex("Triceps Pushdown", "Triceps", [40, 50, 60], reps: 12)
+                ]),
+                WorkoutDayPlan(day: .fri, muscleGroup: "Pull B", subtitle: "Posterior & Arms", systemImage: "hand.raised.fill", accentHex: "#8B5CF6", exercises: [
+                    ex("Seated Row", "Mid Back", [45, 55, 65]),
+                    ex("Lat Pulldown", "Lats", [55, 65, 75]),
+                    ex("Hammer Curl", "Brachialis", [17.5, 20, 22.5], reps: 10),
+                    ex("Barbell Shrugs", "Traps", [40, 60, 80], reps: 12)
+                ]),
+                WorkoutDayPlan(day: .sat, muscleGroup: "Legs B", subtitle: "Deadlift & Posterior Chain", systemImage: "flame.fill", accentHex: "#EC4899", exercises: [
+                    ex("Deadlift", "Posterior Chain", [70, 100, 130], pr: 150),
+                    ex("Reverse Leg Curls", "Hamstrings", [50, 60, 70], reps: 12),
+                    ex("Calf Raises", "Calves", [35, 45, 55], reps: 15)
+                ]),
+                restDay(.sun)
+            ]
+        }
+    }
 }
 
 extension Double {

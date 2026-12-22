@@ -3,6 +3,7 @@ import SwiftUI
 struct SplitOverviewView: View {
     @Environment(WorkoutStore.self) private var store
     var onSelectDay: (DayOfWeek) -> Void
+    @State private var addingDay: DayOfWeek?
 
     var body: some View {
         NavigationStack {
@@ -12,11 +13,11 @@ struct SplitOverviewView: View {
 
                     ForEach(store.plans) { plan in
                         let accent = Color(hex: plan.accentHex)
-                        Button {
-                            store.selectedDay = plan.day
-                            onSelectDay(plan.day)
-                        } label: {
-                            VStack(alignment: .leading, spacing: 10) {
+                        VStack(alignment: .leading, spacing: 10) {
+                            Button {
+                                store.selectedDay = plan.day
+                                onSelectDay(plan.day)
+                            } label: {
                                 HStack(spacing: 12) {
                                     ZStack {
                                         RoundedRectangle(cornerRadius: 12, style: .continuous)
@@ -65,50 +66,151 @@ struct SplitOverviewView: View {
                                         .font(.caption.bold())
                                         .foregroundStyle(.tertiary)
                                 }
+                            }
+                            .buttonStyle(.plain)
 
-                                if !plan.exercises.isEmpty {
-                                    VStack(alignment: .leading, spacing: 4) {
-                                        ForEach(plan.exercises) { ex in
-                                            HStack {
-                                                Text(ex.name)
+                            if !plan.exercises.isEmpty {
+                                VStack(alignment: .leading, spacing: 6) {
+                                    ForEach(plan.exercises) { ex in
+                                        HStack {
+                                            Text(ex.name)
+                                                .font(.caption)
+                                                .foregroundStyle(.primary)
+                                            Spacer()
+                                            let weights = ex.prescribedSets.map(\.weightKg.cleanWeight).joined(separator: " / ")
+                                            Text("\(weights) \(store.unit.label)")
+                                                .font(.caption.monospacedDigit())
+                                                .foregroundStyle(.secondary)
+
+                                            Button {
+                                                store.deleteExercise(from: plan.day, exerciseId: ex.id)
+                                            } label: {
+                                                Image(systemName: "minus.circle")
                                                     .font(.caption)
-                                                    .foregroundStyle(.primary)
-                                                Spacer()
-                                                let weights = ex.prescribedSets.map(\.weightKg.cleanWeight).joined(separator: " / ")
-                                                Text("\(weights) kg")
-                                                    .font(.caption.monospacedDigit())
-                                                    .foregroundStyle(.secondary)
+                                                    .foregroundStyle(.secondary.opacity(0.7))
                                             }
+                                            .buttonStyle(.plain)
                                         }
                                     }
-                                    .padding(.top, 2)
                                 }
+                                .padding(.top, 2)
                             }
-                            .padding(14)
-                            .background(.background, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-                            .overlay(
-                                RoundedRectangle(cornerRadius: 18, style: .continuous)
-                                    .stroke(plan.day == .today ? accent.opacity(0.6) : Color.secondary.opacity(0.14), lineWidth: 1)
-                            )
+
+                            Button {
+                                addingDay = plan.day
+                            } label: {
+                                Label("Add Exercise", systemImage: "plus.circle.fill")
+                                    .font(.caption.bold())
+                                    .foregroundStyle(accent)
+                            }
+                            .buttonStyle(.plain)
+                            .padding(.top, 2)
                         }
-                        .buttonStyle(.plain)
+                        .padding(14)
+                        .background(.background, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 18, style: .continuous)
+                                .stroke(plan.day == .today ? accent.opacity(0.6) : Color.secondary.opacity(0.14), lineWidth: 1)
+                        )
                     }
                 }
                 .padding(16)
             }
             .background(Color.primary.opacity(0.03))
             .navigationTitle("Weekly Split")
+            .toolbar {
+                ToolbarItem(placement: .automatic) {
+                    Menu {
+                        ForEach(SplitTemplateID.allCases) { template in
+                            Button {
+                                store.applyTemplate(template)
+                            } label: {
+                                if store.profile.splitTemplate == template {
+                                    Label(template.title, systemImage: "checkmark")
+                                } else {
+                                    Text(template.title)
+                                }
+                            }
+                        }
+                    } label: {
+                        Label("Templates", systemImage: "rectangle.stack")
+                            .font(.caption.bold())
+                    }
+                }
+            }
+            .sheet(item: $addingDay) { day in
+                AddExerciseSheet(day: day)
+            }
         }
     }
 
     private var weeklySummaryRow: some View {
+        let activeDays = store.plans.filter { !$0.isRestDay && !$0.exercises.isEmpty }.count
         let totalSets = store.plans.reduce(0) { $0 + $1.totalPrescribedSets }
         let totalExercises = store.plans.reduce(0) { $0 + $1.exercises.count }
 
         return HStack(spacing: 12) {
-            SummaryPill(title: "Training Days", value: "6 / wk", color: .orange)
+            SummaryPill(title: "Training Days", value: "\(activeDays) / wk", color: .orange)
             SummaryPill(title: "Total Lifts", value: "\(totalExercises)", color: .blue)
             SummaryPill(title: "Weekly Sets", value: "\(totalSets)", color: .purple)
+        }
+    }
+}
+
+private struct AddExerciseSheet: View {
+    @Environment(WorkoutStore.self) private var store
+    @Environment(\.dismiss) private var dismiss
+
+    let day: DayOfWeek
+    @State private var name = ""
+    @State private var muscleTag = ""
+    @State private var setsCount = 3
+    @State private var startingWeight = "20"
+    @State private var reps = 10
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section("Exercise Details") {
+                    TextField("Exercise Name (e.g. Bulgarian Split Squat)", text: $name)
+                    TextField("Muscle Group (optional)", text: $muscleTag)
+                }
+                Section("Starting Target") {
+                    Stepper("Sets: \(setsCount)", value: $setsCount, in: 1...8)
+                    Stepper("Reps: \(reps)", value: $reps, in: 1...30)
+                    HStack {
+                        Text("Start Weight (\(store.unit.label))")
+                        Spacer()
+                        TextField("20", text: $startingWeight)
+                            .multilineTextAlignment(.trailing)
+                            .frame(width: 80)
+                            #if os(iOS)
+                            .keyboardType(.decimalPad)
+                            #endif
+                    }
+                }
+            }
+            .navigationTitle("Add to \(day.shortName)")
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel") { dismiss() }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Add") {
+                        let w = Double(startingWeight) ?? 20
+                        store.addExercise(
+                            to: day,
+                            name: name,
+                            muscleTag: muscleTag,
+                            setsCount: setsCount,
+                            startingWeight: w,
+                            reps: reps
+                        )
+                        dismiss()
+                    }
+                    .disabled(name.trimmingCharacters(in: .whitespaces).isEmpty)
+                }
+            }
         }
     }
 }

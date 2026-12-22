@@ -4,6 +4,7 @@ struct TodayWorkoutView: View {
     @Environment(WorkoutStore.self) private var store
     @State private var showSavedBanner = false
     @State private var lastSavedMessage = ""
+    @State private var plateSheetExercise: ExercisePlan?
 
     private var currentPlan: WorkoutDayPlan {
         store.plan(for: store.selectedDay)
@@ -11,6 +12,10 @@ struct TodayWorkoutView: View {
 
     private var accent: Color {
         Color(hex: currentPlan.accentHex)
+    }
+
+    private var navTitle: String {
+        store.profile.name.isEmpty ? "TitanSplit" : "Hey, \(store.profile.name)"
     }
 
     var body: some View {
@@ -24,10 +29,18 @@ struct TodayWorkoutView: View {
                         if currentPlan.isRestDay {
                             restDaySection
                         } else {
+                            readinessBar
                             quickRestButtons
 
                             ForEach(currentPlan.exercises) { exercise in
-                                ExerciseCardView(day: store.selectedDay, exercise: exercise, accent: accent)
+                                ExerciseCardView(
+                                    day: store.selectedDay,
+                                    exercise: exercise,
+                                    accent: accent,
+                                    onOpenPlates: {
+                                        plateSheetExercise = exercise
+                                    }
+                                )
                             }
 
                             sessionNotesCard
@@ -48,11 +61,16 @@ struct TodayWorkoutView: View {
                         .transition(.move(edge: .bottom).combined(with: .opacity))
                 }
             }
-            .navigationTitle("TitanSplit")
+            .navigationTitle(navTitle)
             .alert("Workout Saved", isPresented: $showSavedBanner) {
                 Button("OK", role: .cancel) {}
             } message: {
                 Text(lastSavedMessage)
+            }
+            .sheet(item: $plateSheetExercise) { ex in
+                let sets = store.sets(for: store.selectedDay, exercise: ex)
+                let initial = ex.prTargetKg ?? sets.map(\.weightKg).max() ?? store.unit.barbellWeight
+                PlateCalculatorSheet(day: store.selectedDay, exercise: ex, initialTarget: initial)
             }
             .animation(.spring(duration: 0.3), value: store.isRestTimerRunning)
         }
@@ -105,8 +123,15 @@ struct TodayWorkoutView: View {
                     Text(currentPlan.day.fullName.uppercased())
                         .font(.caption.weight(.semibold))
                         .tracking(0.8)
+                    if store.profile.progressiveOverloadEnabled && !currentPlan.isRestDay {
+                        Text("AUTO-LOAD")
+                            .font(.system(size: 9, weight: .bold))
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 2)
+                            .background(.white.opacity(0.22), in: Capsule())
+                    }
                 }
-                .foregroundStyle(.white.opacity(0.85))
+                .foregroundStyle(.white.opacity(0.9))
 
                 Text(currentPlan.muscleGroup)
                     .font(.title2.bold())
@@ -119,7 +144,7 @@ struct TodayWorkoutView: View {
                 if !currentPlan.isRestDay {
                     HStack(spacing: 14) {
                         Label("\(stats.completed)/\(stats.total) sets", systemImage: "checkmark.circle.fill")
-                        Label("\(volume.cleanWeight) kg", systemImage: "scalemass.fill")
+                        Label("\(volume.cleanWeight) \(store.unit.label)", systemImage: "scalemass.fill")
                     }
                     .font(.caption.bold())
                     .foregroundStyle(.white)
@@ -156,6 +181,53 @@ struct TodayWorkoutView: View {
         )
     }
 
+    // 5-Second Readiness Check -> PR Mode vs Back-Off Mode
+    private var readinessBar: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Text("How do you feel today?")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.secondary)
+                Spacer()
+                Text(store.todayReadiness.modeLabel)
+                    .font(.caption.bold())
+                    .foregroundStyle(store.todayReadiness.tint)
+            }
+
+            HStack(spacing: 8) {
+                ForEach(ReadinessLevel.allCases) { level in
+                    let isSelected = store.todayReadiness == level
+                    Button {
+                        withAnimation(.snappy(duration: 0.2)) {
+                            store.setReadiness(level, for: store.selectedDay)
+                        }
+                    } label: {
+                        HStack(spacing: 5) {
+                            Image(systemName: level.systemImage)
+                                .font(.caption)
+                            Text(level.title)
+                                .font(.caption.bold())
+                        }
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 9)
+                        .background(
+                            isSelected ? level.tint : Color.secondary.opacity(0.1),
+                            in: RoundedRectangle(cornerRadius: 12, style: .continuous)
+                        )
+                        .foregroundStyle(isSelected ? .white : .primary)
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+        }
+        .padding(12)
+        .background(.background, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .stroke(store.todayReadiness.tint.opacity(0.25), lineWidth: 1)
+        )
+    }
+
     private var quickRestButtons: some View {
         HStack(spacing: 8) {
             Text("Quick Rest")
@@ -180,7 +252,7 @@ struct TodayWorkoutView: View {
             Text("Recovery Checklist")
                 .font(.headline)
 
-            ForEach(DefaultSplit.recoveryChecklist, id: \.self) { item in
+            ForEach(SplitTemplates.recoveryChecklist, id: \.self) { item in
                 let checked = store.restDayChecklist.contains(item)
                 Button {
                     store.toggleRestItem(item)
@@ -200,24 +272,13 @@ struct TodayWorkoutView: View {
                 }
                 .buttonStyle(.plain)
             }
-
-            HStack(spacing: 10) {
-                Image(systemName: "bolt.heart.fill")
-                    .foregroundStyle(.pink)
-                Text("Sunday is heavy Deadlift day (60 kg → 180 kg). Keep today low-stress so your lower back and grip are fresh.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
-            .padding(14)
-            .background(Color.pink.opacity(0.08), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
         }
     }
 
     private var sessionNotesCard: some View {
-        @Bindable var bindableStore = store
         let binding = Binding<String>(
-            get: { bindableStore.activeNotes[bindableStore.selectedDay] ?? "" },
-            set: { bindableStore.activeNotes[bindableStore.selectedDay] = $0 }
+            get: { store.activeNotes[store.selectedDay] ?? "" },
+            set: { store.activeNotes[store.selectedDay] = $0 }
         )
         return VStack(alignment: .leading, spacing: 8) {
             Text("Session Notes")
@@ -236,12 +297,18 @@ struct TodayWorkoutView: View {
         let stats = store.completionProgress(for: store.selectedDay)
         return Button {
             let result = store.saveSession(for: store.selectedDay)
-            if result.newPRs.isEmpty {
-                lastSavedMessage = "Logged \(result.session.completedSetCount) sets (\(result.session.totalVolumeKg.cleanWeight) kg total volume)."
-            } else {
-                let prNames = result.newPRs.map { "\($0.exerciseName) \($0.weightKg.cleanWeight) kg" }.joined(separator: ", ")
-                lastSavedMessage = "Logged \(result.session.completedSetCount) sets (\(result.session.totalVolumeKg.cleanWeight) kg).\n\nNew PRs: \(prNames)"
+            var lines: [String] = [
+                "Logged \(result.session.completedSetCount) sets (\(result.session.totalVolumeKg.cleanWeight) \(store.unit.label) volume)."
+            ]
+            if !result.newPRs.isEmpty {
+                let prNames = result.newPRs.map { "\($0.exerciseName) \($0.weightKg.cleanWeight) \(store.unit.label)" }.joined(separator: ", ")
+                lines.append("\nNew PRs: \(prNames)")
             }
+            if !result.progressedLifts.isEmpty {
+                let bumps = result.progressedLifts.prefix(3).joined(separator: ", ")
+                lines.append("\nNext week targets bumped: \(bumps)")
+            }
+            lastSavedMessage = lines.joined()
             showSavedBanner = true
         } label: {
             Label("Finish & Save Workout", systemImage: "flag.checkered")
@@ -261,10 +328,12 @@ struct ExerciseCardView: View {
     let day: DayOfWeek
     let exercise: ExercisePlan
     let accent: Color
+    var onOpenPlates: () -> Void
 
     var body: some View {
         let sets = store.sets(for: day, exercise: exercise)
         let doneCount = sets.filter(\.isCompleted).count
+        let step = store.unit.stepIncrement
 
         VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .top) {
@@ -276,7 +345,7 @@ struct ExerciseCardView: View {
                             .font(.caption.weight(.medium))
                             .foregroundStyle(accent)
                         if let pr = exercise.prTargetKg {
-                            Label("PR \(pr.cleanWeight) kg", systemImage: "trophy.fill")
+                            Label("PR \(pr.cleanWeight) \(store.unit.label)", systemImage: "trophy.fill")
                                 .font(.caption2.bold())
                                 .padding(.horizontal, 7)
                                 .padding(.vertical, 2)
@@ -286,12 +355,24 @@ struct ExerciseCardView: View {
                     }
                 }
                 Spacer()
-                Text("\(doneCount)/\(sets.count)")
-                    .font(.caption.monospacedDigit().bold())
-                    .padding(.horizontal, 9)
-                    .padding(.vertical, 4)
-                    .background(doneCount == sets.count ? Color.green.opacity(0.2) : Color.secondary.opacity(0.12), in: Capsule())
-                    .foregroundStyle(doneCount == sets.count ? .green : .secondary)
+
+                HStack(spacing: 8) {
+                    Button(action: onOpenPlates) {
+                        Image(systemName: "scalemass.fill")
+                            .font(.caption)
+                            .padding(7)
+                            .background(Color.orange.opacity(0.14), in: Circle())
+                            .foregroundStyle(.orange)
+                    }
+                    .buttonStyle(.plain)
+
+                    Text("\(doneCount)/\(sets.count)")
+                        .font(.caption.monospacedDigit().bold())
+                        .padding(.horizontal, 9)
+                        .padding(.vertical, 4)
+                        .background(doneCount == sets.count ? Color.green.opacity(0.2) : Color.secondary.opacity(0.12), in: Capsule())
+                        .foregroundStyle(doneCount == sets.count ? .green : .secondary)
+                }
             }
 
             if !exercise.notes.isEmpty {
@@ -300,11 +381,10 @@ struct ExerciseCardView: View {
                     .foregroundStyle(.secondary)
             }
 
-            // Header row
             HStack {
                 Text("SET")
                     .frame(width: 44, alignment: .leading)
-                Text("WEIGHT (KG)")
+                Text("WEIGHT (\(store.unit.label.uppercased()))")
                     .frame(maxWidth: .infinity, alignment: .center)
                 Text("REPS")
                     .frame(width: 84, alignment: .center)
@@ -322,11 +402,10 @@ struct ExerciseCardView: View {
                         .background(set.isWarmup ? Color.blue.opacity(0.14) : Color.secondary.opacity(0.12), in: RoundedRectangle(cornerRadius: 8))
                         .foregroundStyle(set.isWarmup ? .blue : .primary)
 
-                    // Weight stepper
                     HStack(spacing: 4) {
                         Button {
                             store.updateSet(day: day, exercise: exercise, setIndex: index) {
-                                $0.weightKg = max(0, $0.weightKg - 2.5)
+                                $0.weightKg = max(0, $0.weightKg - step)
                             }
                         } label: {
                             Image(systemName: "minus")
@@ -341,7 +420,7 @@ struct ExerciseCardView: View {
 
                         Button {
                             store.updateSet(day: day, exercise: exercise, setIndex: index) {
-                                $0.weightKg += 2.5
+                                $0.weightKg += step
                             }
                         } label: {
                             Image(systemName: "plus")
@@ -353,7 +432,6 @@ struct ExerciseCardView: View {
                     .frame(maxWidth: .infinity)
                     .background(Color.secondary.opacity(0.08), in: RoundedRectangle(cornerRadius: 8))
 
-                    // Reps stepper
                     HStack(spacing: 2) {
                         Button {
                             store.updateSet(day: day, exercise: exercise, setIndex: index) {
