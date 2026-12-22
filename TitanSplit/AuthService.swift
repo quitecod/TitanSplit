@@ -219,10 +219,14 @@ final class AuthService {
     // MARK: - Supabase REST Auth
 
     private struct SupabaseAuthResponse: Decodable {
+        struct UserMetadata: Decodable {
+            let full_name: String?
+            let name: String?
+        }
         struct UserObj: Decodable {
             let id: String
             let email: String?
-            let user_metadata: [String: String]?
+            let user_metadata: UserMetadata?
         }
         let access_token: String?
         let refresh_token: String?
@@ -288,7 +292,7 @@ final class AuthService {
             throw AuthError.serverError(msg)
         }
 
-        let name = user.user_metadata?["full_name"] ?? ""
+        let name = user.user_metadata?.full_name ?? user.user_metadata?.name ?? ""
         let session = AuthSession(
             userId: user.id,
             email: user.email ?? email,
@@ -309,7 +313,7 @@ final class AuthService {
 
         let (data, _) = try await URLSession.shared.data(for: req)
         let user = try JSONDecoder().decode(SupabaseAuthResponse.UserObj.self, from: data)
-        let name = user.user_metadata?["full_name"] ?? user.user_metadata?["name"] ?? ""
+        let name = user.user_metadata?.full_name ?? user.user_metadata?.name ?? ""
         return (user.id, user.email ?? "", name)
     }
 
