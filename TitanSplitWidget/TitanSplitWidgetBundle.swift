@@ -1,11 +1,11 @@
-#if canImport(WidgetKit) && os(iOS)
 import SwiftUI
 import WidgetKit
 
 @main
-struct TitanSplitWidgetsBundle: WidgetBundle {
+struct TitanSplitWidgetBundle: WidgetBundle {
     var body: some Widget {
+        #if canImport(ActivityKit) && os(iOS)
         RestTimerLiveActivity()
+        #endif
     }
 }
-#endif

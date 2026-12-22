@@ -65,7 +65,8 @@ struct RestTimerLiveActivity: Widget {
                 }
             } compactLeading: {
                 HStack(spacing: 4) {
-                    Image(systemName: "timer")
+                    Image(systemName: "flame.fill")
+                        .font(.caption2)
                         .foregroundStyle(.orange)
                     Text(context.state.nextWeightText)
                         .font(.caption2.monospacedDigit().bold())
@@ -75,7 +76,8 @@ struct RestTimerLiveActivity: Widget {
                 Text(timerInterval: timerRange(endDate: context.state.endDate), countsDown: true)
                     .font(.caption2.monospacedDigit().bold())
                     .foregroundStyle(.orange)
-                    .frame(maxWidth: 46)
+                    .multilineTextAlignment(.trailing)
+                    .frame(width: 44)
             } minimal: {
                 Image(systemName: "timer")
                     .foregroundStyle(.orange)

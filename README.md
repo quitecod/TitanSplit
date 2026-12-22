@@ -30,8 +30,7 @@ A lightweight, open-source SwiftUI iOS workout tracker built for lifters chasing
 
 ## Setup
 1. Clone this repository and open `TitanSplit.xcodeproj` in Xcode.
-2. Select an iOS Simulator (or your Personal Team in **Signing & Capabilities** for a physical iPhone) and press `⌘R`.
-3. **Enable Lock Screen & Dynamic Island Live Activity**: In Xcode, choose **File → New → Target → Widget Extension**, name it `TitanSplitWidgets` (check **Include Live Activity**), replace its generated Swift files with the files in `TitanSplitWidgets/`, and check **TitanSplitWidgets** in Target Membership for `TitanSplit/RestTimerAttributes.swift`.
+2. Select the `TitanSplit` scheme, choose an iOS Simulator (or your Personal Team in **Signing & Capabilities** for a physical iPhone), and press `⌘R`. Lock Screen & Dynamic Island Live Activities (`TitanSplitWidgetExtension`) are pre-configured.
 
 ## Contributing
 PRs, feature suggestions, and forks are welcome! Open an issue or fork the repo to customize TitanSplit for your own training.
