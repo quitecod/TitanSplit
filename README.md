@@ -1,7 +1,7 @@
 # TitanSplit
 
 <p align="center">
-  <img src="balluFit/Assets.xcassets/AppIcon.appiconset/AppIcon.png" alt="TitanSplit Logo" width="140" />
+  <img src="TitanSplit/Assets.xcassets/AppIcon.appiconset/AppIcon.png" alt="TitanSplit Logo" width="140" />
 </p>
 
 A SwiftUI iOS workout tracker built around a 6-day strength split with rest-day recovery tracking, automatic PR detection, rest timers, and lift progression charts.
@@ -25,4 +25,4 @@ A SwiftUI iOS workout tracker built around a 6-day strength split with rest-day 
 | Sun | Posterior Chain | Deadlift ladder (60 → 80 → 100 → 120 → 140 → 160 → 180) |
 
 ## Setup
-Open `balluFit.xcodeproj` in Xcode (or Swift Playgrounds) and run on iOS Simulator or your iPhone.
+Open `TitanSplit.xcodeproj` in Xcode (or Swift Playgrounds) and run on iOS Simulator or your iPhone.

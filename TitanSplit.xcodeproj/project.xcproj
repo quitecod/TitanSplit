@@ -11,20 +11,20 @@
     ],
   },
   "files": [
-    { "kind": "folder", "path": "balluFit", "target-membership": [ "balluFit" ] },
+    { "kind": "folder", "path": "TitanSplit", "target-membership": [ "TitanSplit" ] },
     {
       "kind": "group",
       "name": "Products",
       "children": [
-        { "path": "<PRODUCTS>/balluFit.app", "id": "000000000000000000000120", "type": "wrapper.application", "index": false },
+        { "path": "<PRODUCTS>/TitanSplit.app", "id": "000000000000000000000120", "type": "wrapper.application", "index": false },
       ],
     },
   ],
   "targets": [
     {
-      "name": "balluFit",
+      "name": "TitanSplit",
       "id": "000000000000000100000000",
-      "product": "Products/balluFit.app",
+      "product": "Products/TitanSplit.app",
       "product-type": "application",
       "build-phases": [
         "compile-sources",
