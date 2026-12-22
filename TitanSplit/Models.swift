@@ -173,10 +173,6 @@ final class WorkoutStore {
     var restDayChecklist: Set<String> = []
     var sessions: [WorkoutSessionLog] = []
     var records: [PersonalRecord] = []
-    var syncStatus: String = "Local"
-    var isSyncing: Bool = false
-
-    let api = APIClient()
 
     // Rest timer state
     var restRemainingSeconds: Int = 0
@@ -198,9 +194,6 @@ final class WorkoutStore {
     init() {
         load()
         resetDraftsIfNeeded()
-        Task { [weak self] in
-            await self?.syncFromServer()
-        }
     }
 
     func plan(for day: DayOfWeek) -> WorkoutDayPlan {
@@ -319,10 +312,6 @@ final class WorkoutStore {
         activeNotes[day] = nil
         stopRestTimer()
         save()
-        let recordsSnapshot = records
-        Task { [weak self] in
-            await self?.pushSessionToServer(session, records: recordsSnapshot)
-        }
         return (session, newPRs)
     }
 
@@ -333,10 +322,6 @@ final class WorkoutStore {
             restDayChecklist.insert(item)
         }
         save()
-        let list = Array(restDayChecklist)
-        Task { [weak self] in
-            try? await self?.api.updateChecklist(list)
-        }
     }
 
     // MARK: - Rest Timer
@@ -410,38 +395,6 @@ final class WorkoutStore {
         sessions = []
         records = DefaultSplit.baselineRecords
         save()
-        Task { [weak self] in
-            try? await self?.api.clearSessions()
-        }
-    }
-
-    // MARK: - Server Sync
-    func syncFromServer() async {
-        isSyncing = true
-        syncStatus = "Syncing…"
-        defer { isSyncing = false }
-        do {
-            let remote = try await api.fetchState()
-            sessions = remote.sessions
-            if !remote.records.isEmpty {
-                records = remote.records
-            }
-            restDayChecklist = Set(remote.restDayChecklist)
-            save()
-            syncStatus = "Synced"
-        } catch {
-            syncStatus = "Offline"
-        }
-    }
-
-    private func pushSessionToServer(_ session: WorkoutSessionLog, records: [PersonalRecord]) async {
-        syncStatus = "Syncing…"
-        do {
-            try await api.saveSession(session, records: records)
-            syncStatus = "Synced"
-        } catch {
-            syncStatus = "Saved Locally"
-        }
     }
 
     // MARK: - Persistence

@@ -4,7 +4,6 @@ import SwiftUI
 struct ProgressTrackerView: View {
     @Environment(WorkoutStore.self) private var store
     @State private var selectedLift = "Deadlift"
-    @State private var showServerSettings = false
 
     var body: some View {
         NavigationStack {
@@ -22,25 +21,13 @@ struct ProgressTrackerView: View {
             .background(Color.primary.opacity(0.03))
             .navigationTitle("Progress")
             .toolbar {
-                ToolbarItem(placement: .automatic) {
-                    HStack(spacing: 12) {
-                        Button {
-                            showServerSettings = true
-                        } label: {
-                            Label(store.syncStatus, systemImage: store.syncStatus == "Synced" ? "icloud.fill" : "server.rack")
-                                .font(.caption.bold())
-                        }
-
-                        if !store.sessions.isEmpty {
-                            Button("Clear History", systemImage: "trash", role: .destructive) {
-                                store.clearAllHistory()
-                            }
+                if !store.sessions.isEmpty {
+                    ToolbarItem(placement: .automatic) {
+                        Button("Clear History", systemImage: "trash", role: .destructive) {
+                            store.clearAllHistory()
                         }
                     }
                 }
-            }
-            .sheet(isPresented: $showServerSettings) {
-                ServerSettingsSheet()
             }
         }
     }
@@ -329,80 +316,5 @@ private struct InsightRow: View {
     }
 }
 
-struct ServerSettingsSheet: View {
-    @Environment(WorkoutStore.self) private var store
-    @Environment(\.dismiss) private var dismiss
 
-    @State private var baseURL: String = UserDefaults.standard.string(forKey: APIClient.baseURLKey) ?? APIClient.defaultBaseURL
-    @State private var apiKey: String = UserDefaults.standard.string(forKey: APIClient.apiKeyStorageKey) ?? ""
-    @State private var statusMessage: String = ""
-    @State private var isTesting = false
-
-    var body: some View {
-        NavigationStack {
-            Form {
-                Section("Render Backend URL") {
-                    TextField("Paste your Render Web Service URL", text: $baseURL)
-                        .autocorrectionDisabled()
-                        #if os(iOS)
-                        .textInputAutocapitalization(.never)
-                        .keyboardType(.URL)
-                        #endif
-
-                    SecureField("API Key (optional)", text: $apiKey)
-                }
-
-                Section {
-                    Button {
-                        saveSettings()
-                        Task {
-                            isTesting = true
-                            defer { isTesting = false }
-                            do {
-                                let health = try await store.api.checkHealth()
-                                statusMessage = "Connected (\(health.db ?? health.status))"
-                                await store.syncFromServer()
-                            } catch {
-                                statusMessage = error.localizedDescription
-                            }
-                        }
-                    } label: {
-                        HStack {
-                            Text("Test & Sync Now")
-                            Spacer()
-                            if isTesting {
-                                ProgressView()
-                            }
-                        }
-                    }
-                    .disabled(isTesting)
-
-                    if !statusMessage.isEmpty {
-                        Text(statusMessage)
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
-                }
-            }
-            .navigationTitle("Server Sync")
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Close") { dismiss() }
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Save") {
-                        saveSettings()
-                        Task { await store.syncFromServer() }
-                        dismiss()
-                    }
-                }
-            }
-        }
-    }
-
-    private func saveSettings() {
-        UserDefaults.standard.set(baseURL.trimmingCharacters(in: .whitespacesAndNewlines), forKey: APIClient.baseURLKey)
-        UserDefaults.standard.set(apiKey.trimmingCharacters(in: .whitespacesAndNewlines), forKey: APIClient.apiKeyStorageKey)
-    }
-}
 
