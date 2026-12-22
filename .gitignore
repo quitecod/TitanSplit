@@ -1,6 +1,13 @@
 # macOS
 .DS_Store
 
+# Environment / Secrets
+.env
+backend/.env
+
+# Node
+backend/node_modules/
+
 # Xcode
 build/
 DerivedData/

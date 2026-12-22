@@ -173,6 +173,10 @@ final class WorkoutStore {
     var restDayChecklist: Set<String> = []
     var sessions: [WorkoutSessionLog] = []
     var records: [PersonalRecord] = []
+    var syncStatus: String = "Local"
+    var isSyncing: Bool = false
+
+    let api = APIClient()
 
     // Rest timer state
     var restRemainingSeconds: Int = 0
@@ -194,6 +198,9 @@ final class WorkoutStore {
     init() {
         load()
         resetDraftsIfNeeded()
+        Task { [weak self] in
+            await self?.syncFromServer()
+        }
     }
 
     func plan(for day: DayOfWeek) -> WorkoutDayPlan {
@@ -312,6 +319,10 @@ final class WorkoutStore {
         activeNotes[day] = nil
         stopRestTimer()
         save()
+        let recordsSnapshot = records
+        Task { [weak self] in
+            await self?.pushSessionToServer(session, records: recordsSnapshot)
+        }
         return (session, newPRs)
     }
 
@@ -322,6 +333,10 @@ final class WorkoutStore {
             restDayChecklist.insert(item)
         }
         save()
+        let list = Array(restDayChecklist)
+        Task { [weak self] in
+            try? await self?.api.updateChecklist(list)
+        }
     }
 
     // MARK: - Rest Timer
@@ -375,6 +390,60 @@ final class WorkoutStore {
             }
     }
 
+    var weeklyVolumeHistory: [(weekStart: Date, volumeKg: Double)] {
+        let cal = Calendar.current
+        var buckets: [Date: Double] = [:]
+        for session in sessions {
+            let comps = cal.dateComponents([.yearForWeekOfYear, .weekOfYear], from: session.date)
+            if let weekStart = cal.date(from: comps) {
+                buckets[weekStart, default: 0] += session.totalVolumeKg
+            }
+        }
+        return buckets
+            .map { (weekStart: $0.key, volumeKg: $0.value) }
+            .sorted { $0.weekStart < $1.weekStart }
+            .suffix(6)
+            .map { $0 }
+    }
+
+    func clearAllHistory() {
+        sessions = []
+        records = DefaultSplit.baselineRecords
+        save()
+        Task { [weak self] in
+            try? await self?.api.clearSessions()
+        }
+    }
+
+    // MARK: - Server Sync
+    func syncFromServer() async {
+        isSyncing = true
+        syncStatus = "Syncing…"
+        defer { isSyncing = false }
+        do {
+            let remote = try await api.fetchState()
+            sessions = remote.sessions
+            if !remote.records.isEmpty {
+                records = remote.records
+            }
+            restDayChecklist = Set(remote.restDayChecklist)
+            save()
+            syncStatus = "Synced"
+        } catch {
+            syncStatus = "Offline"
+        }
+    }
+
+    private func pushSessionToServer(_ session: WorkoutSessionLog, records: [PersonalRecord]) async {
+        syncStatus = "Syncing…"
+        do {
+            try await api.saveSession(session, records: records)
+            syncStatus = "Synced"
+        } catch {
+            syncStatus = "Saved Locally"
+        }
+    }
+
     // MARK: - Persistence
     private func resetDraftsIfNeeded() {
         for plan in plans where !plan.isRestDay {
@@ -391,7 +460,6 @@ final class WorkoutStore {
     private func load() {
         guard let data = try? Data(contentsOf: storageURL),
               let state = try? JSONDecoder().decode(PersistedState.self, from: data) else {
-            // Seed baseline PRs from user's stated split so Progress view is immediately rich
             records = DefaultSplit.baselineRecords
             return
         }
@@ -712,6 +780,7 @@ enum DefaultSplit {
         "3–4 L water & electrolytes",
         "7.5–8 hours sleep before Deadlift Sunday"
     ]
+
 }
 
 extension Double {
