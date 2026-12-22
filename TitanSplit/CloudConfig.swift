@@ -1,26 +1,30 @@
 import Foundation
 
-/// Configure your Supabase project credentials to enable cross-device cloud sync
+/// Supabase project configuration for cross-device cloud sync
 /// and Google (Gmail) OAuth login across iPhones.
 ///
-/// Leave empty to run in **Local Multi-Account Vault Mode** (works immediately offline
-/// with per-Gmail isolated accounts on this device).
+/// The publishable key is safe for client apps when Row Level Security (RLS)
+/// from `supabase/schema.sql` is enabled on `public.user_backups`.
 enum CloudConfig {
-    /// Your Supabase Project URL (e.g. from Project Settings -> API -> Project URL)
-    static let supabaseURL: String = ""
+    /// Supabase Project host (without scheme or `/rest/v1` path)
+    static let supabaseHost: String = "ltyddzjxukvbcevorkug.supabase.co"
 
-    /// Your Supabase public anon key (safe for iOS client with Row Level Security enabled)
-    static let supabaseAnonKey: String = ""
+    /// Supabase public publishable key (safe for iOS client with RLS enabled)
+    static let supabaseAnonKey: String = "sb_publishable_nM5yeZoYwowqmTV4Oc8hAQ_f9JirE0u"
 
     /// Custom callback scheme used by ASWebAuthenticationSession for Google Sign-In
     static let oauthCallbackScheme: String = "titansplit"
 
     static var isConfigured: Bool {
-        !supabaseURL.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty &&
+        !supabaseHost.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty &&
         !supabaseAnonKey.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
     static var baseURL: URL? {
-        URL(string: supabaseURL.trimmingCharacters(in: .whitespacesAndNewlines))
+        guard isConfigured else { return nil }
+        var components = URLComponents()
+        components.scheme = "https"
+        components.host = supabaseHost.trimmingCharacters(in: .whitespacesAndNewlines)
+        return components.url
     }
 }
