@@ -302,11 +302,57 @@ private struct SettingsSheet: View {
     var body: some View {
         NavigationStack {
             Form {
+                Section("Account & Cloud Sync") {
+                    if let session = store.authSession {
+                        HStack {
+                            Image(systemName: "person.crop.circle.fill")
+                                .font(.title2)
+                                .foregroundStyle(.orange)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(session.email)
+                                    .font(.subheadline.bold())
+                                Text(store.syncStatus.label)
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
+                        }
+
+                        Button {
+                            Task { await store.syncToCloudNow() }
+                        } label: {
+                            Label("Sync Backup Now", systemImage: "arrow.triangle.2.circlepath")
+                        }
+
+                        Button("Sign Out", role: .destructive) {
+                            dismiss()
+                            store.signOut()
+                        }
+                    } else {
+                        Text("Offline Guest Mode — sign in with Gmail to back up and restore your data on another iPhone.")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+
+                        Button("Sign In / Create Account") {
+                            dismiss()
+                            store.signOut()
+                        }
+                    }
+                }
+
                 Section("Profile") {
                     TextField("First Name", text: Binding(
                         get: { store.profile.name },
                         set: { val in store.updateProfile { $0.name = val } }
                     ))
+
+                    Picker("Experience", selection: Binding(
+                        get: { store.profile.experienceLevel },
+                        set: { val in store.updateProfile { $0.experienceLevel = val } }
+                    )) {
+                        ForEach(ExperienceLevel.allCases) { level in
+                            Text(level.title).tag(level)
+                        }
+                    }
 
                     Picker("Weight Unit", selection: Binding(
                         get: { store.profile.unit },

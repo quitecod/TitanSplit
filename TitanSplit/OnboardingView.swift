@@ -117,6 +117,11 @@ struct OnboardingView: View {
             .padding(.bottom, 20)
             .background(.ultraThinMaterial)
         }
+        .onAppear {
+            if name.isEmpty && !store.profile.name.isEmpty {
+                name = store.profile.name
+            }
+        }
     }
 
     // MARK: - Step 1: Welcome, Units & Progressive Overload
