@@ -16,6 +16,7 @@ A lightweight, open-source SwiftUI iOS workout tracker built for lifters chasing
 - **Editable Split Builder & 5 Built-In Templates**: Choose from **3-Day Full Body**, **4-Day Upper / Lower**, **5-Day PPL + Upper/Lower**, **6-Day Push / Pull / Legs**, or **6-Day TitanSplit Strength**, and add/remove exercises on any day.
 - **Today View**: Horizontal Mon–Sun switcher, completion ring, live session volume counter, weight/rep steppers, auto-triggered floating rest timer (`60s`–`180s`), session notes, and rest-day recovery checklist.
 - **Progress View**: 7-day volume & workout KPIs, PR Wall with automatic Epley estimated 1RM, **Lift Progression** area/line chart for your pinned focus lifts, **Weekly Total Volume** bar chart, and recent session history.
+- **Badges & Strava-Style Social Flex Cards**: Dedicated Trophy Case with 12 earned milestones (**1–4 Plate Club**, **300 / 400 / 1000 lb Club**, **10-Ton & 50-Ton Volume**, **Consistency**) and 1-tap high-res PNG Flex Cards (including a **Transparent Story Sticker** mode for gym selfies on Instagram Stories, WhatsApp, and X).
 - **Upgrade-Safe Local Persistence**: Versioned local JSON storage (`titanSplit_data.json`) with backward-compatible decoding so your workout history stays intact across updates.
 
 ## Built-In Split Templates

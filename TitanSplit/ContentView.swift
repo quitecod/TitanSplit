@@ -31,6 +31,12 @@ struct ContentView: View {
                             Label("Progress", systemImage: "chart.line.uptrend.xyaxis")
                         }
                         .tag(2)
+
+                    BadgesView()
+                        .tabItem {
+                            Label("Badges", systemImage: "medal.fill")
+                        }
+                        .tag(3)
                 }
                 .tint(.orange)
             }
