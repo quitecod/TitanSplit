@@ -151,7 +151,7 @@ enum SplitTemplateID: String, CaseIterable, Codable, Identifiable, Sendable {
         case .upperLower4: "4-Day Upper / Lower"
         case .pplUpperLower5: "5-Day PPL + Upper/Lower"
         case .ppl6: "6-Day Push / Pull / Legs"
-        case .titanStrength6: "5-Day TitanSplit Strength"
+        case .titanStrength6: "6-Day TitanSplit Strength"
         }
     }
 
@@ -159,8 +159,8 @@ enum SplitTemplateID: String, CaseIterable, Codable, Identifiable, Sendable {
         switch self {
         case .fullBody3: 3
         case .upperLower4: 4
-        case .pplUpperLower5, .titanStrength6: 5
-        case .ppl6: 6
+        case .pplUpperLower5: 5
+        case .ppl6, .titanStrength6: 6
         }
     }
 
@@ -170,7 +170,7 @@ enum SplitTemplateID: String, CaseIterable, Codable, Identifiable, Sendable {
         case .upperLower4: "Classic strength & hypertrophy balance (2 Upper, 2 Lower)"
         case .pplUpperLower5: "High-frequency upper & lower mix with 2 rest days"
         case .ppl6: "Push, Pull, Legs repeated twice for maximum volume"
-        case .titanStrength6: "Legs, Chest, Back, Arms + Sunday Deadlift & Shoulders (Tue & Sat off)"
+        case .titanStrength6: "Dedicated Legs, Back, Chest, Arms, Shoulders + Sunday Deadlift"
         }
     }
 }
@@ -201,7 +201,7 @@ struct UserProfile: Codable, Hashable, Sendable {
     var unit: WeightUnit = .kg
     var progressiveOverloadEnabled: Bool = true
     var goal: TrainingGoal = .strength
-    var trainingDaysPerWeek: Int = 5
+    var trainingDaysPerWeek: Int = 6
     var equipment: EquipmentProfile = .fullGym
     var splitTemplate: SplitTemplateID = .titanStrength6
     var focusLifts: [String] = ["Deadlift", "Squats", "Flat Bench Press", "Barbell Row"]
@@ -217,7 +217,7 @@ struct UserProfile: Codable, Hashable, Sendable {
         unit: WeightUnit = .kg,
         progressiveOverloadEnabled: Bool = true,
         goal: TrainingGoal = .strength,
-        trainingDaysPerWeek: Int = 5,
+        trainingDaysPerWeek: Int = 6,
         equipment: EquipmentProfile = .fullGym,
         splitTemplate: SplitTemplateID = .titanStrength6,
         focusLifts: [String] = ["Deadlift", "Squats", "Flat Bench Press", "Barbell Row"],
@@ -250,7 +250,7 @@ struct UserProfile: Codable, Hashable, Sendable {
         unit = (try? c.decodeIfPresent(WeightUnit.self, forKey: .unit)) ?? .kg
         progressiveOverloadEnabled = (try? c.decodeIfPresent(Bool.self, forKey: .progressiveOverloadEnabled)) ?? true
         goal = (try? c.decodeIfPresent(TrainingGoal.self, forKey: .goal)) ?? .strength
-        trainingDaysPerWeek = (try? c.decodeIfPresent(Int.self, forKey: .trainingDaysPerWeek)) ?? 5
+        trainingDaysPerWeek = (try? c.decodeIfPresent(Int.self, forKey: .trainingDaysPerWeek)) ?? 6
         equipment = (try? c.decodeIfPresent(EquipmentProfile.self, forKey: .equipment)) ?? .fullGym
         splitTemplate = (try? c.decodeIfPresent(SplitTemplateID.self, forKey: .splitTemplate)) ?? .titanStrength6
         focusLifts = (try? c.decodeIfPresent([String].self, forKey: .focusLifts)) ?? ["Deadlift", "Squats", "Flat Bench Press", "Barbell Row"]
@@ -1365,27 +1365,32 @@ enum SplitTemplates {
                     ex("Reverse Leg Curls", "Hamstrings", [50, 60, 70], reps: 12),
                     ex("Calf Raises", "Calves", [30, 40, 50], reps: 15)
                 ]),
-                restDay(.tue, "Mid-Week Recharge & Mobility"),
+                WorkoutDayPlan(day: .tue, muscleGroup: "Back", subtitle: "Width & Mid-Back Thickness", systemImage: "figure.rower", accentHex: "#3B82F6", exercises: [
+                    ex("Lat Pulldown", "Lats", [60, 70, 80], reps: 12),
+                    ex("Seated Row", "Mid Back", [40, 50, 60], reps: 12),
+                    ex(isDB ? "Dumbbell Row" : "Barbell Row", "Upper / Lower Back", [40, 60, 80], pr: 80)
+                ]),
                 WorkoutDayPlan(day: .wed, muscleGroup: "Chest", subtitle: "Pressing Power & Isolation", systemImage: "dumbbell.fill", accentHex: "#EF4444", exercises: [
                     ex(isDB ? "Flat Dumbbell Press" : "Flat Bench Press", "Mid Chest", [40, 60, 80], pr: 80),
                     ex("Incline Dumbbell Press", "Upper Chest", [20, 22.5, 25], reps: 10),
                     ex("Chest Fly", "Inner / Outer Chest", [40, 50, 60], reps: 12)
                 ]),
-                WorkoutDayPlan(day: .thu, muscleGroup: "Back", subtitle: "Width & Mid-Back Thickness", systemImage: "figure.rower", accentHex: "#3B82F6", exercises: [
-                    ex("Lat Pulldown", "Lats", [60, 70, 80], reps: 12),
-                    ex("Seated Row", "Mid Back", [40, 50, 60], reps: 12),
-                    ex(isDB ? "Dumbbell Row" : "Barbell Row", "Upper / Lower Back", [40, 60, 80], pr: 80)
-                ]),
-                WorkoutDayPlan(day: .fri, muscleGroup: "Arms", subtitle: "Biceps, Triceps & Forearms", systemImage: "hand.raised.fill", accentHex: "#8B5CF6", exercises: [
+                WorkoutDayPlan(day: .thu, muscleGroup: "Arms", subtitle: "Biceps, Forearms & Grip", systemImage: "hand.raised.fill", accentHex: "#8B5CF6", exercises: [
                     ex("Dumbbell Curl", "Biceps", [15, 18, 20], reps: 12),
                     ex("Hammer Curl", "Brachialis", [20, 23, 25], reps: 10),
                     ex("Reverse Grip Biceps Curl", "Brachioradialis", [10, 20, 25], reps: 12),
-                    ex("Triceps Pushdown", "Triceps", [40, 50, 60], reps: 12),
                     ex("Forearms", "Wrist Flexors", [30, 40, 50], reps: 15),
                     ex("Finger Extensors", "Grip Balance", [10], reps: 15, notes: "Single set to balance forearm extensors")
                 ]),
-                restDay(.sat, "Recharge Before Deadlift & Shoulders"),
-                WorkoutDayPlan(day: .sun, muscleGroup: "Deadlift & Shoulders", subtitle: "Deadlift Ladder, Delts & Traps", systemImage: "flame.fill", accentHex: "#EC4899", exercises: [
+                WorkoutDayPlan(day: .fri, muscleGroup: "Shoulders & Tris", subtitle: "Delts, Traps & Triceps", systemImage: "figure.arms.open", accentHex: "#F59E0B", exercises: [
+                    ex("Dumbbell Shoulder Press", "Front / Side Delts", [18, 20, 22.5], reps: 10),
+                    ex("Lateral Raises", "Side Delts", [8, 10, 12.5], reps: 15),
+                    ex("Face Pullover", "Rear Delts / Posture", [30, 40, 50], reps: 15),
+                    ex("Barbell Shrugs", "Traps", [40, 60, 80], reps: 12),
+                    ex("Triceps Pushdown", "Triceps", [40, 50, 60], reps: 12)
+                ]),
+                restDay(.sat, "Recharge Before Deadlift Sunday"),
+                WorkoutDayPlan(day: .sun, muscleGroup: "Posterior Chain", subtitle: "Deadlift Progression Ladder", systemImage: "flame.fill", accentHex: "#EC4899", exercises: [
                     ExercisePlan(
                         name: "Deadlift",
                         muscleTag: "Posterior Chain",
@@ -1401,11 +1406,7 @@ enum SplitTemplates {
                         notes: "Warm-up ramp into heavy top sets",
                         prTargetKg: w(180),
                         defaultRestSeconds: 180
-                    ),
-                    ex("Dumbbell Shoulder Press", "Front / Side Delts", [18, 20, 22.5], reps: 10),
-                    ex("Lateral Raises", "Side Delts", [8, 10, 12.5], reps: 15),
-                    ex("Face Pullover", "Rear Delts / Posture", [30, 40, 50], reps: 15),
-                    ex("Barbell Shrugs", "Traps", [40, 60, 80], reps: 12)
+                    )
                 ])
             ]
 

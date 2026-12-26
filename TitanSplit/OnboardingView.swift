@@ -8,7 +8,7 @@ struct OnboardingView: View {
     @State private var unit: WeightUnit = .kg
     @State private var progressiveOverload: Bool = true
     @State private var goal: TrainingGoal = .strength
-    @State private var daysPerWeek: Int = 5
+    @State private var daysPerWeek: Int = 6
     @State private var equipment: EquipmentProfile = .fullGym
     @State private var selectedTemplate: SplitTemplateID = .titanStrength6
     @State private var selectedFocusLifts: Set<String> = ["Deadlift", "Squats", "Flat Bench Press", "Barbell Row"]
@@ -419,8 +419,8 @@ struct OnboardingView: View {
         switch daysPerWeek {
         case 3: selectedTemplate = .fullBody3
         case 4: selectedTemplate = .upperLower4
-        case 5: selectedTemplate = goal == .strength ? .titanStrength6 : .pplUpperLower5
-        default: selectedTemplate = .ppl6
+        case 5: selectedTemplate = .pplUpperLower5
+        default: selectedTemplate = goal == .strength ? .titanStrength6 : .ppl6
         }
     }
 
